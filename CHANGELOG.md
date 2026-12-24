@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Measure button, toggle and radio labels and style empty editor hints when supported by Composia.
+
 - Add the Composia::WinUI3 library, light, dark and contrast themes and standard,
   accent and subtle button renderers.
 - Draw Toggle as a check box or switch and show RadioGroup selection.

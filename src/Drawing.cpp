@@ -1,5 +1,7 @@
 #include "Drawing.hpp"
 #include <algorithm>
+#include <cmath>
+#include <limits>
 
 namespace composia::winui3::detail {
 namespace {
@@ -18,11 +20,8 @@ D2D1_ROUNDED_RECT rounded(Rect r, float radius, float inset = 0) {
 }
 }
 
-void Label::paint(ScopedSurfaceDraw& draw, std::wstring_view text, float fontSize, Rect r, Brush ink,
-                  DWRITE_TEXT_ALIGNMENT alignment) {
-    if (text.empty() || r.width <= 0 || r.height <= 0) { return; }
+void Label::prepare(IDWriteFactory7* factory, std::wstring_view text, float fontSize, DWRITE_TEXT_ALIGNMENT alignment) {
     if (!layout_ || text_ != text || size_ != fontSize) {
-        auto* factory = draw.text_factory().get();
         TextLayout next(factory, text, fontSize, DWRITE_FONT_WEIGHT_NORMAL, family(factory));
         auto* layout = next.layout().get();
         THROW_IF_FAILED(layout->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP));
@@ -35,6 +34,46 @@ void Label::paint(ScopedSurfaceDraw& draw, std::wstring_view text, float fontSiz
         text_ = text;
         size_ = fontSize;
         layout_ = std::move(next);
+    }
+}
+
+std::shared_ptr<Label> Label::attach(controls::Control& control, float fontSize, float inset,
+                                     DWRITE_TEXT_ALIGNMENT alignment) {
+    auto label = std::make_shared<Label>();
+    // Older 0.4 checkouts support painting only.
+    [](auto& target, auto measure) {
+        if constexpr (requires { target.set_label_measure(measure); }) {
+            target.set_label_measure(std::move(measure));
+        }
+    }(control, [label, fontSize, inset, alignment](std::wstring_view text) {
+        if (text.empty()) { return layout::Size{inset, 32}; }
+        if (!label->layout_ || label->text_ != text || label->size_ != fontSize) {
+            wil::com_ptr<IDWriteFactory7> factory;
+            THROW_IF_FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory7),
+                reinterpret_cast<IUnknown**>(factory.put())));
+            label->prepare(factory.get(), text, fontSize, alignment);
+        }
+        // Measure from the origin. Centering in an unbounded slot rounds away
+        // fractional advances and can trim the last glyph at the requested width.
+        auto* layout = label->layout_->layout().get();
+        THROW_IF_FAILED(layout->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING));
+        THROW_IF_FAILED(layout->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR));
+        constexpr float limit = std::numeric_limits<float>::max();
+        label->layout_->resize(limit, limit);
+        const auto m = label->layout_->metrics();
+        return layout::Size{std::ceil(m.widthIncludingTrailingWhitespace) + inset, std::ceil(m.height) + 12};
+    });
+    return label;
+}
+
+void Label::paint(ScopedSurfaceDraw& draw, std::wstring_view text, float fontSize, Rect r, Brush ink,
+                  DWRITE_TEXT_ALIGNMENT alignment) {
+    if (text.empty() || r.width <= 0 || r.height <= 0) { return; }
+    prepare(draw.text_factory().get(), text, fontSize, alignment);
+    auto* layout = layout_->layout().get();
+    if (layout->GetTextAlignment() != alignment) { THROW_IF_FAILED(layout->SetTextAlignment(alignment)); }
+    if (layout->GetParagraphAlignment() != DWRITE_PARAGRAPH_ALIGNMENT_CENTER) {
+        THROW_IF_FAILED(layout->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER));
     }
     layout_->resize(r.width, r.height);
     auto* dc = draw.context().get();

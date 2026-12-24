@@ -15,9 +15,13 @@ using layout::Rect;
 class Label {
 public:
     [[nodiscard]] float width() const { return layout_ ? layout_->metrics().width : 0; }
+    // A pressable shares one shaped label between measurement and painting.
+    static std::shared_ptr<Label> attach(controls::Control&, float fontSize, float inset,
+                                         DWRITE_TEXT_ALIGNMENT = DWRITE_TEXT_ALIGNMENT_LEADING);
     void paint(ScopedSurfaceDraw&, std::wstring_view, float fontSize, Rect, Brush,
                DWRITE_TEXT_ALIGNMENT = DWRITE_TEXT_ALIGNMENT_LEADING);
 private:
+    void prepare(IDWriteFactory7*, std::wstring_view, float, DWRITE_TEXT_ALIGNMENT);
     std::wstring text_;
     float size_{};
     std::optional<TextLayout> layout_;

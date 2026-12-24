@@ -32,6 +32,9 @@ void Theme::apply(TextBox& box) const {
     options.background = color(contrast_ ? tokens_.background : dark_ ? 0x1e1e1e : 0xffffff);
     options.selectionColor = color(tokens_.accent);
     options.selectedTextColor = color(tokens_.accentForeground);
+    [](auto& style, COLORREF hint) {
+        if constexpr (requires { style.placeholderColor = hint; }) { style.placeholderColor = hint; }
+    }(options, color(contrast_ ? tokens_.foreground : dark_ ? 0xd0d0d0 : 0x626262));
     box.set_style(options);
     box.set_painter([t = tokens_, dark = dark_, contrast = contrast_](ScopedSurfaceDraw& draw, TextBox& editor) {
         const auto s = controls::state_of(editor);

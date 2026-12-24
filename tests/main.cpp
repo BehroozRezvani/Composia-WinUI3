@@ -1,5 +1,6 @@
 #include <composia/WinUI3.hpp>
 #include <composia/Application.hpp>
+#include <composia/TextLayout.hpp>
 #include <composia/ScopedSurfaceDraw.hpp>
 #include <composia/TextBox.hpp>
 #include <composia/Picker.hpp>
@@ -55,6 +56,31 @@ std::uint32_t pixel(Application& app, ElementTree& tree, float x, float y, UINT 
 }
 
 void buttons(Application& app) {
+    // An advance only a fraction over an integer must still round up at the label's own width.
+    [](auto target, IDWriteFactory7* factory) {
+        if constexpr (requires { target->set_label_measure({}); }) {
+            ElementTree layout(target);
+            layout.set_viewport({400, 80});
+            Theme{Appearance{}}.apply(*target);
+            layout.update_layout();
+            wil::com_ptr<IDWriteFontCollection> fonts;
+            THROW_IF_FAILED(static_cast<IDWriteFactory*>(factory)->GetSystemFontCollection(fonts.put()));
+            UINT32 index;
+            BOOL variable;
+            THROW_IF_FAILED(fonts->FindFamilyName(L"Segoe UI Variable Text", &index, &variable));
+            TextLayout reference(factory, target->name(), 14, DWRITE_FONT_WEIGHT_NORMAL,
+                                 variable ? L"Segoe UI Variable Text" : L"Segoe UI");
+            reference.resize(400, 80);
+            require(target->desired_size().width >= reference.metrics().widthIncludingTrailingWhitespace + 24,
+                    "Centered text would trim at its requested width");
+        }
+    }(std::make_shared<ui::Button>(L"Open all files", [] {}), app.graphics().text_factory().get());
+    auto checkSize = [](auto& button) {
+        if constexpr (requires { button.set_name(L"Download"); }) {
+            button.set_name(L"Download the selected files");
+            require(button.name() == L"Download the selected files", "Accessible button name was not updated");
+        }
+    };
     int clicks{};
     auto button = std::make_shared<ui::Button>(L"Save", [&] { ++clicks; });
     ElementTree tree(button);
@@ -74,6 +100,13 @@ void buttons(Application& app) {
     button->set_enabled(false);
     Theme{Appearance{.highContrast = true, .colors = {.buttonFace = 0x224466}}}.apply(*button);
     require(pixel(app, tree, 10, 16, 192) == 0x224466, "Ignored contrast theme button face");
+    theme.apply(*button);
+    tree.set_viewport({600, 100});
+    checkSize(*button);
+    tree.update_layout();
+    if (button->name() != L"Save") {
+        require(button->desired_size().width > 160 && button->desired_size().height > 32, "Label size did not follow the text");
+    }
 }
 
 void choices(Application& app) {

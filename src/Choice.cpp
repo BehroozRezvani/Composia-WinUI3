@@ -40,7 +40,9 @@ Brush contrast_choice(const Paint& p, Choice kind, Rect box, float radius, std::
 }
 
 void choice(controls::Control& control, const Theme& theme, Choice kind, std::uint32_t window) {
-    control.set_renderer([kind, window, dark = theme.dark(), contrast = theme.high_contrast(), label = Label{}]
+    const float left = kind == Choice::track ? 52 : 28;
+    auto label = Label::attach(control, theme.tokens().fontSize, left);
+    control.set_renderer([kind, window, left, dark = theme.dark(), contrast = theme.high_contrast(), label]
         (ScopedSurfaceDraw& draw, const controls::Control& c, State s, const StyleTokens& t) mutable {
         const Paint p{draw, t, s, dark, contrast};
         const auto r = bounds(c);
@@ -74,8 +76,7 @@ void choice(controls::Control& control, const Theme& theme, Choice kind, std::ui
             const float x = track && s.selected ? 40 - inset : inset;
             p.fill({x - width / 2, y - size / 2, width, size}, 7, ink);
         }
-        const float left = track ? 52 : 28;
-        label.paint(draw, c.name(), t.fontSize, {left, 0, r.width - left, r.height}, p.text());
+        label->paint(draw, c.name(), t.fontSize, {left, 0, r.width - left, r.height}, p.text());
         p.focus(r);
     });
 }
