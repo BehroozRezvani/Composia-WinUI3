@@ -112,3 +112,7 @@ Contributions follow Composia's [engineering principles](https://github.com/Behr
 and [contribution workflow](https://github.com/BehroozRezvani/Composia/blob/b56f03dd7ccebd82ff5a143362eb93348bfa178f/CONTRIBUTING.md).
 Keep changes atomic and buildable, include focused tests and obtain independent
 review before committing.
+
+## License
+
+Composia WinUI 3 is available under the [MIT License](LICENSE).

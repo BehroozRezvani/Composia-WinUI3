@@ -54,6 +54,7 @@ if(COMPOSIA_WINUI3_INSTALL)
     set(package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/ComposiaWinUI3")
     install(TARGETS ComposiaWinUI3 EXPORT ComposiaWinUI3Targets)
     install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+    install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/ComposiaWinUI3)
     install(EXPORT ComposiaWinUI3Targets NAMESPACE Composia:: DESTINATION ${package_dir})
     write_basic_package_version_file(ComposiaWinUI3ConfigVersion.cmake COMPATIBILITY SameMinorVersion)
     install(FILES cmake/ComposiaWinUI3Config.cmake
