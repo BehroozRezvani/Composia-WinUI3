@@ -4,6 +4,8 @@
 
 - Measure button, toggle and radio labels and style empty editor hints when supported by Composia.
 - Draw one Progress control as a bar or ring and show a static busy cue for unknown values.
+- Style retained body and title text. The gallery uses the extended SDK, including
+  Panel backgrounds and a slider that drives both progress indicators.
 
 - Add the Composia::WinUI3 library, light, dark and contrast themes and standard,
   accent and subtle button renderers.

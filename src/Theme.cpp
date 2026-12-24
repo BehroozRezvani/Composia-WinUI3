@@ -21,6 +21,7 @@ std::uint32_t accent(const Appearance& a) {
 }
 
 Theme::Theme(const Appearance& appearance) : dark_(appearance.dark), contrast_(appearance.highContrast) {
+    windowText_ = appearance.colors.windowText;
     auto a = appearance;
     if (!contrast_) { a.accent = accent(a); }
     tokens_ = controls::StyleTokens::from(a);

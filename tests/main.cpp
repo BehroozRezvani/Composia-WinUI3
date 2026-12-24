@@ -8,6 +8,9 @@
 #include <composia/Progress.hpp>
 #endif
 #include <composia/ElementWindow.hpp>
+#if __has_include(<composia/Text.hpp>)
+#include <composia/Text.hpp>
+#endif
 #include <algorithm>
 #include <iostream>
 
@@ -108,7 +111,8 @@ void buttons(Application& app) {
     checkSize(*button);
     tree.update_layout();
     if (button->name() != L"Save") {
-        require(button->desired_size().width > 160 && button->desired_size().height > 32, "Label size did not follow the text");
+        require(button->desired_size().width > 160, "Button width did not follow the new label");
+        require(button->desired_size().height > 32, "Button height did not follow the text scale");
     }
 }
 
@@ -283,6 +287,14 @@ void popups(Application& app) {
 }
 
 void whole_tree(Application& app) {
+#if __has_include(<composia/Text.hpp>)
+    Text heading(L"Files", Text::Style{.wrap = true});
+    Theme contrast{Appearance{.highContrast = true, .textScale = 1.5f,
+                              .colors = {.windowText = 0x114477, .buttonText = 0x880011}}};
+    contrast.apply(heading, winui3::TextStyle::title);
+    require(heading.style().foreground == 0x114477 && heading.style().fontSize == 42 && heading.style().wrap,
+            "Title did not keep the window text color, scale or wrapping");
+#endif
     auto panel = std::make_shared<Element>(ElementLayout{ElementLayout::Kind::stack});
     auto view = std::make_shared<ui::ScrollView>(L"Settings");
     view->set_content(panel);

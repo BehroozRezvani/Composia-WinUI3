@@ -2,6 +2,10 @@
 
 #include <composia/Control.hpp>
 
+namespace composia {
+class Text;
+}
+
 namespace composia::controls {
 class List;
 class Picker;
@@ -15,6 +19,7 @@ namespace composia::winui3 {
 enum class ToggleStyle { checkBox, toggleSwitch };
 enum class ButtonStyle { standard, accent, subtle };
 enum class ProgressStyle { bar, ring };
+enum class TextStyle { body, title };
 
 // A snapshot of the application appearance. Apply on the UI thread. Controls keep their
 // own renderers and tokens, so the theme may go out of scope immediately after apply.
@@ -37,6 +42,9 @@ public:
     void apply(controls::Splitter&) const;
     // Applies the type size and padding, which can reset Composia's preferred size.
     void apply(TextBox&) const;
+#if __has_include(<composia/Text.hpp>)
+    void apply(Text&, TextStyle = TextStyle::body) const;
+#endif
     void apply(controls::ScrollView&) const;
     void apply(controls::List&) const;
     void apply(controls::Picker&) const;
@@ -50,6 +58,7 @@ private:
     controls::StyleTokens tokens_;
     bool dark_, contrast_;
     std::uint32_t window_; // Contrast themes distinguish the window from a button face.
+    std::uint32_t windowText_;
 };
 
 } // namespace composia::winui3

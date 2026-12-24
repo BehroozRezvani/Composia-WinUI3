@@ -6,8 +6,11 @@ with Direct2D and DirectWrite. It needs no XAML runtime or Windows App SDK.
 
 ## Add to an application
 
-Use Composia 0.4 with controls enabled. This project targets the
+Use Composia 0.4 with controls enabled. The library still supports the
 [development API at b56f03d](https://github.com/BehroozRezvani/Composia/tree/b56f03dd7ccebd82ff5a143362eb93348bfa178f).
+The gallery uses the extended SDK with Text, Panel, Progress and editor placeholders.
+With an earlier SDK set `-DCOMPOSIA_WINUI3_GALLERY=OFF`. Rebuild the library and
+application against the same Composia checkout whenever its headers change.
 Use the same x64 clang-cl toolchain and runtime as Composia.
 
 If your application already provides `Composia::Controls`, put this project
@@ -49,6 +52,7 @@ go out of scope. Use the application's UI thread for all calls.
 | Composia type | Appearance |
 | --- | --- |
 | Button | Standard, accent or subtle |
+| Text (extended SDK) | Body by default or `theme.apply(*heading, fluent::TextStyle::title)`. Wrapping and alignment stay with the application. |
 | Toggle | Check box by default, or a switch with its name beside it |
 | RadioGroup | A radio button for each option |
 | Slider, Splitter | Horizontal and vertical, with hover and drag feedback |
@@ -65,7 +69,12 @@ Style newly inserted controls when creating them, including controls returned
 by `Items::content`. Apply the theme separately to each ContextMenu and
 AutoSuggest controller. The [gallery](gallery/main.cpp) shows a complete application.
 
-Application layout determines widths and heights. Allow room for localized
+Button, toggle and radio labels use the applied font to request enough room in
+the extended SDK. Preferred sizes act as minimums. Reapply the theme after a
+text scale change. For a custom font, supply a matching `set_label_measure`
+callback. For a fixed-size custom renderer, clear the theme's measurement with
+`control.set_label_measure({})` before setting the preferred size. Application
+layout determines widths and heights. Allow room for localized
 labels and larger Windows text sizes. TextBox resets its preferred size when
 the font or padding changes. Set any custom size after applying the theme.
 Row labels use the current model, so metadata queries such as `level` and
