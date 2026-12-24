@@ -230,6 +230,26 @@ void popups(Application& app) {
     require(suggestions.popup().tokens().background == field->popup().tokens().background,
             "Suggestions do not share the popup palette");
 }
+
+void whole_tree(Application& app) {
+    auto panel = std::make_shared<Element>(ElementLayout{ElementLayout::Kind::stack});
+    auto view = std::make_shared<ui::ScrollView>(L"Settings");
+    view->set_content(panel);
+    auto button = std::make_shared<ui::Button>(L"Save", [] {});
+    button->set_preferred_size({132, 42});
+    panel->add(button);
+    auto slider = std::make_shared<ui::Slider>(L"Gain", 0, 10, 6);
+    panel->add(slider);
+    ElementTree tree(view);
+    tree.set_viewport({180, 160});
+    Theme{Appearance{.dark = true}}.apply_tree(*view);
+    const auto dark = pixel(app, tree, 10, 16);
+    app.graphics().recreate();
+    require(pixel(app, tree, 10, 16) == dark, "Device replacement changed the control surface");
+    Theme{Appearance{}}.apply_tree(*view);
+    require(pixel(app, tree, 10, 16) != dark && slider->value() == 6 && button->bounds().height == 42,
+            "Restyling lost application layout or range state");
+}
 }
 
 int main(int argc, char**) try {
@@ -240,6 +260,7 @@ int main(int argc, char**) try {
     editing(app);
     rows(app);
     popups(app);
+    whole_tree(app);
     app.close();
     return 0;
 } catch (const winrt::hresult_error& error) {

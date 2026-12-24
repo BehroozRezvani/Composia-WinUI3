@@ -36,6 +36,10 @@ public:
     void apply(controls::Picker&) const;
     void apply(controls::ContextMenu&) const;
     void apply(controls::AutoSuggest&) const;
+    // Replace default renderers and tokens in an existing tree. Apply variants afterwards.
+    // Style dynamically added controls and Items::content in their factories.
+    void apply_tree(Element& root) const;
+    void apply(ElementWindow&) const;
 private:
     controls::StyleTokens tokens_;
     bool dark_, contrast_;

@@ -9,3 +9,4 @@
 - Style TextBox with a focus underline and native selection and caret.
 - Style ScrollView, List, tree levels, check marks, accelerators and separators.
 - Style Dropdown, Menu, ContextMenu and AutoSuggest rows.
+- Add Theme::apply(window) and Theme::apply_tree for an existing control tree.
