@@ -10,6 +10,9 @@ void Theme::apply_tree(Element& root) const {
     else if (auto* toggle = dynamic_cast<ui::Toggle*>(&root)) { apply(*toggle); }
     else if (auto* group = dynamic_cast<ui::RadioGroup*>(&root)) { apply(*group); return; }
     else if (auto* slider = dynamic_cast<ui::Slider*>(&root)) { apply(*slider); }
+#if __has_include(<composia/Progress.hpp>)
+    else if (auto* progress = dynamic_cast<ui::Progress*>(&root)) { apply(*progress); }
+#endif
     else if (auto* splitter = dynamic_cast<ui::Splitter*>(&root)) { apply(*splitter); }
     else if (auto* editor = dynamic_cast<TextBox*>(&root)) { apply(*editor); }
     else if (auto* picker = dynamic_cast<ui::Picker*>(&root)) { apply(*picker); }

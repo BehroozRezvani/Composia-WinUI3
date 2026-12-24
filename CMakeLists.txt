@@ -19,6 +19,7 @@ add_library(ComposiaWinUI3 STATIC
     src/Button.cpp
     src/Choice.cpp
     src/Range.cpp
+    src/Progress.cpp
     src/TextBox.cpp
     src/List.cpp
     src/Picker.cpp

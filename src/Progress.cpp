@@ -1,0 +1,72 @@
+#include "Drawing.hpp"
+
+#if __has_include(<composia/Progress.hpp>)
+#include <composia/Progress.hpp>
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+namespace composia::winui3 {
+namespace {
+void ring(const detail::Paint& p, layout::Rect r, float fraction) {
+    const float diameter = std::min(r.width, r.height);
+    if (diameter <= 0) { return; }
+    const float stroke = std::min(4.f, diameter / 8);
+    const float radius = (diameter - stroke) / 2;
+    const D2D1_POINT_2F center{r.width / 2, r.height / 2};
+    const D2D1_ELLIPSE circle{center, radius, radius};
+    auto* dc = p.draw.context().get();
+    dc->DrawEllipse(circle, p.contrast ? p.brush(p.t.border) : p.neutral(.12f), stroke);
+    if (fraction <= 0) { return; }
+    if (fraction >= 1) {
+        dc->DrawEllipse(circle, p.accent(), stroke);
+        return;
+    }
+    const float angle = 2 * std::numbers::pi_v<float> * fraction;
+    const D2D1_POINT_2F start{center.x, center.y - radius};
+    const D2D1_POINT_2F end{center.x + std::sin(angle) * radius, center.y - std::cos(angle) * radius};
+    wil::com_ptr<ID2D1Factory> factory;
+    dc->GetFactory(factory.put());
+    wil::com_ptr<ID2D1PathGeometry> arc;
+    THROW_IF_FAILED(factory->CreatePathGeometry(arc.put()));
+    wil::com_ptr<ID2D1GeometrySink> sink;
+    THROW_IF_FAILED(arc->Open(sink.put()));
+    sink->BeginFigure(start, D2D1_FIGURE_BEGIN_HOLLOW);
+    sink->AddArc({end, {radius, radius}, 0, D2D1_SWEEP_DIRECTION_CLOCKWISE,
+                  fraction > .5f ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL});
+    sink->EndFigure(D2D1_FIGURE_END_OPEN);
+    THROW_IF_FAILED(sink->Close());
+    dc->DrawGeometry(arc.get(), p.accent(), stroke);
+    dc->FillEllipse({start, stroke / 2, stroke / 2}, p.accent());
+    dc->FillEllipse({end, stroke / 2, stroke / 2}, p.accent());
+}
+}
+
+void Theme::apply(controls::Progress& progress, ProgressStyle style) const {
+    progress.set_tokens(tokens_);
+    progress.set_renderer([style, dark = dark_, contrast = contrast_]
+        (ScopedSurfaceDraw& draw, const controls::Control& control, controls::State s, const controls::StyleTokens& t) {
+        // Progress is read-only, including under the pointer.
+        s.hovered = false;
+        const detail::Paint p{draw, t, s, dark, contrast};
+        const auto& bar = static_cast<const controls::Progress&>(control);
+        const auto r = detail::bounds(bar);
+        const auto value = bar.value();
+        if (!value) {
+            // An unknown fraction has no endpoint. Use a static cue without an idle timer.
+            const float d = std::min({4.f, r.width / 5, r.height});
+            for (int i = -1; i <= 1; ++i) {
+                p.fill({(r.width - d) / 2 + i * d * 2, (r.height - d) / 2, d, d}, d / 2, p.accent());
+            }
+            return;
+        }
+        const float fraction = static_cast<float>((*value - bar.minimum()) / (bar.maximum() - bar.minimum()));
+        if (style == ProgressStyle::ring) { ring(p, r, fraction); return; }
+        const float height = std::min(r.height, 4.f);
+        p.fill({0, (r.height - 1) / 2, r.width, 1}, 0, p.brush(t.border));
+        p.fill({0, (r.height - height) / 2, r.width * fraction, height}, height / 2, p.accent());
+    });
+}
+
+} // namespace composia::winui3
+#endif

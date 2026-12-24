@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Measure button, toggle and radio labels and style empty editor hints when supported by Composia.
+- Draw one Progress control as a bar or ring and show a static busy cue for unknown values.
 
 - Add the Composia::WinUI3 library, light, dark and contrast themes and standard,
   accent and subtle button renderers.

@@ -52,6 +52,7 @@ go out of scope. Use the application's UI thread for all calls.
 | Toggle | Check box by default, or a switch with its name beside it |
 | RadioGroup | A radio button for each option |
 | Slider, Splitter | Horizontal and vertical, with hover and drag feedback |
+| Progress (extended SDK) | Bar by default or `theme.apply(*progress, fluent::ProgressStyle::ring)` in a square slot. An unknown value shows three stationary dots. |
 | TextBox | Rich Edit text, selection and caret with a focus underline |
 | ScrollView, List | Overlay scrollbar, selected rows, tree indents, checks, separators and shortcuts |
 | Dropdown, Menu | Trigger and popup list |

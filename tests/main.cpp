@@ -4,6 +4,9 @@
 #include <composia/ScopedSurfaceDraw.hpp>
 #include <composia/TextBox.hpp>
 #include <composia/Picker.hpp>
+#if __has_include(<composia/Progress.hpp>)
+#include <composia/Progress.hpp>
+#endif
 #include <composia/ElementWindow.hpp>
 #include <algorithm>
 #include <iostream>
@@ -146,6 +149,21 @@ void choices(Application& app) {
 }
 
 void ranges(Application& app) {
+#if __has_include(<composia/Progress.hpp>)
+    auto progress = std::make_shared<ui::Progress>(L"Copy", 20, 80, 50);
+    ElementTree display(progress);
+    display.set_viewport({100, 12});
+    const Theme look{Appearance{.accent = 0x17495c}};
+    look.apply_tree(*progress);
+    require(pixel(app, display, 25, 6) == 0x17495c && pixel(app, display, 75, 6) != 0x17495c,
+            "Progress did not honor a nonzero minimum");
+    display.set_viewport({40, 40});
+    look.apply(*progress, winui3::ProgressStyle::ring);
+    require(pixel(app, display, 38, 20) == 0x17495c && pixel(app, display, 2, 20) != 0x17495c,
+            "Ring did not advance clockwise");
+    progress->set_value(std::nullopt);
+    require(pixel(app, display, 20, 20) == 0x17495c, "Busy progress has no cue");
+#endif
     const Theme theme{Appearance{}};
     for (auto axis : {layout::Axis::horizontal, layout::Axis::vertical}) {
         const bool vertical = axis == layout::Axis::vertical;

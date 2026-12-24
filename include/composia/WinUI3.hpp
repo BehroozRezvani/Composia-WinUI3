@@ -7,12 +7,14 @@ class List;
 class Picker;
 class ContextMenu;
 class AutoSuggest;
+class Progress;
 }
 
 namespace composia::winui3 {
 
 enum class ToggleStyle { checkBox, toggleSwitch };
 enum class ButtonStyle { standard, accent, subtle };
+enum class ProgressStyle { bar, ring };
 
 // A snapshot of the application appearance. Apply on the UI thread. Controls keep their
 // own renderers and tokens, so the theme may go out of scope immediately after apply.
@@ -28,6 +30,10 @@ public:
     void apply(controls::Toggle&, ToggleStyle = ToggleStyle::checkBox) const;
     void apply(controls::RadioGroup&) const;
     void apply(controls::Slider&) const;
+#if __has_include(<composia/Progress.hpp>)
+    // Give a ring a square slot, for example 32 by 32 DIPs.
+    void apply(controls::Progress&, ProgressStyle = ProgressStyle::bar) const;
+#endif
     void apply(controls::Splitter&) const;
     // Applies the type size and padding, which can reset Composia's preferred size.
     void apply(TextBox&) const;
