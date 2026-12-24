@@ -1,0 +1,26 @@
+#pragma once
+
+#include <composia/Control.hpp>
+
+namespace composia::winui3 {
+
+enum class ButtonStyle { standard, accent, subtle };
+
+// A snapshot of the application appearance. Apply on the UI thread. Controls keep their
+// own renderers and tokens, so the theme may go out of scope immediately after apply.
+// Sizes are in DIPs. Set control-specific token overrides after applying the theme.
+class Theme {
+public:
+    explicit Theme(const Appearance& = Appearance::current());
+    [[nodiscard]] const controls::StyleTokens& tokens() const noexcept { return tokens_; }
+    [[nodiscard]] bool dark() const noexcept { return dark_; }
+    [[nodiscard]] bool high_contrast() const noexcept { return contrast_; }
+
+    void apply(controls::Button&, ButtonStyle = ButtonStyle::standard) const;
+private:
+    controls::StyleTokens tokens_;
+    bool dark_, contrast_;
+    std::uint32_t window_; // Contrast themes distinguish the window from a button face.
+};
+
+} // namespace composia::winui3

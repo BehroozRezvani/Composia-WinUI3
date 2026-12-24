@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.25)
+project(Consumer LANGUAGES CXX)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+if(WINUI3_SOURCE)
+    find_package(Composia 0.4 CONFIG REQUIRED COMPONENTS Controls)
+    add_subdirectory("${WINUI3_SOURCE}" theme)
+    if(TARGET winui3-gallery OR TARGET winui3-tests)
+        message(FATAL_ERROR "The subproject enabled unrelated targets")
+    endif()
+else()
+    find_package(ComposiaWinUI3 CONFIG REQUIRED)
+endif()
+
+add_executable(consumer main.cpp ${COMPOSIA_MANIFEST})
+target_link_libraries(consumer PRIVATE Composia::WinUI3)
+enable_testing()
+add_test(NAME consumer COMMAND consumer)

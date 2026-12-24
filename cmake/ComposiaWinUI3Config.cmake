@@ -1,0 +1,5 @@
+include(CMakeFindDependencyMacro)
+if(NOT TARGET Composia::Controls)
+    find_dependency(Composia 0.4 CONFIG COMPONENTS Controls)
+endif()
+include("${CMAKE_CURRENT_LIST_DIR}/ComposiaWinUI3Targets.cmake")

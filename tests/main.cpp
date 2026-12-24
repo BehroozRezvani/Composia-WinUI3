@@ -1,0 +1,89 @@
+#include <composia/WinUI3.hpp>
+#include <composia/Application.hpp>
+#include <composia/ScopedSurfaceDraw.hpp>
+#include <composia/TextBox.hpp>
+#include <algorithm>
+#include <iostream>
+
+using namespace composia;
+namespace ui = composia::controls;
+using winui3::Theme;
+
+namespace {
+void require(bool condition, const char* message) {
+    if (!condition) { throw std::runtime_error(message); }
+}
+
+// Read a DIP position from the actual Composition atlas, including its BeginDraw offset.
+std::uint32_t pixel(Application& app, ElementTree& tree, float x, float y, UINT dpi = 96, UINT width = 1, UINT height = 1) {
+    using namespace winrt::Windows::Graphics::DirectX;
+    const auto& graphics = app.graphics();
+    auto surface = graphics.composition_device().CreateDrawingSurface({512, 512},
+        DirectXPixelFormat::B8G8R8A8UIntNormalized, DirectXAlphaMode::Premultiplied);
+    tree.update_layout();
+    ScopedSurfaceDraw draw{surface, graphics, dpi};
+    tree.paint(draw);
+    auto* dc = draw.context().get();
+    wil::com_ptr<ID2D1Bitmap1> copy;
+    const auto properties = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+        dc->GetPixelFormat());
+    THROW_IF_FAILED(dc->CreateBitmap({width, height}, nullptr, 0, properties, copy.put()));
+    const auto offset = draw.update_offset();
+    const UINT32 left = offset.x + static_cast<UINT32>(x * dpi / 96);
+    const UINT32 top = offset.y + static_cast<UINT32>(y * dpi / 96);
+    const D2D1_RECT_U source{left, top, left + width, top + height};
+    // CopyFromRenderTarget requires an empty clip stack. Restore the surface clip before finish.
+    dc->PopAxisAlignedClip();
+    const HRESULT copied = copy->CopyFromRenderTarget(nullptr, dc, &source);
+    dc->PushAxisAlignedClip(draw.update_bounds(), D2D1_ANTIALIAS_MODE_ALIASED);
+    THROW_IF_FAILED(copied);
+    draw.finish();
+    D2D1_MAPPED_RECT data;
+    THROW_IF_FAILED(copy->Map(D2D1_MAP_OPTIONS_READ, &data));
+    // Larger patches let tests find ink without depending on a particular glyph rasterizer.
+    std::uint32_t color{};
+    for (UINT row = 0; row < height; ++row) {
+        for (UINT col = 0; col < width; ++col) {
+            auto* b = data.bits + row * data.pitch + 4 * col;
+            color = std::max(color, std::uint32_t((b[2] << 16) | (b[1] << 8) | b[0]));
+        }
+    }
+    THROW_IF_FAILED(copy->Unmap());
+    return color;
+}
+
+void buttons(Application& app) {
+    int clicks{};
+    auto button = std::make_shared<ui::Button>(L"Save", [&] { ++clicks; });
+    ElementTree tree(button);
+    tree.set_viewport({120, 32});
+    const Theme theme{Appearance{.textScale = 1.25f, .accent = 0x176951}};
+    tree.set_background(theme.tokens().background);
+    theme.apply(*button, winui3::ButtonStyle::accent);
+    require(button->tokens().fontSize == 17.5f, "Ignored Windows text size");
+    require(pixel(app, tree, 10, 16) == 0x176951, "Accent fill is missing");
+    tree.pointer({PointerEvent::Kind::down, {10, 16}, PointerEvent::Button::left});
+    require(pixel(app, tree, 10, 16, 120) != 0x176951, "Pressed button looks unchanged");
+    tree.pointer({PointerEvent::Kind::up, {150, 16}, PointerEvent::Button::left});
+    require(clicks == 0 && !button->state().pressed, "A cancelled press ran the command");
+    tree.focus(button.get());
+    tree.key({VK_RETURN, true});
+    require(clicks == 1, "Keyboard invocation failed");
+    button->set_enabled(false);
+    Theme{Appearance{.highContrast = true, .colors = {.buttonFace = 0x224466}}}.apply(*button);
+    require(pixel(app, tree, 10, 16, 192) == 0x224466, "Ignored contrast theme button face");
+}
+}
+
+int main(int argc, char**) try {
+    Application app{argc > 1};
+    buttons(app);
+    app.close();
+    return 0;
+} catch (const winrt::hresult_error& error) {
+    std::wcerr << error.message().c_str() << L'\n';
+    return 1;
+} catch (const std::exception& error) {
+    std::cerr << error.what() << '\n';
+    return 1;
+}
