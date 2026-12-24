@@ -135,6 +135,24 @@ void ranges(Application& app) {
                 "No pointer feedback on the divider");
     }
 }
+
+void editing(Application& app) {
+    auto box = std::make_shared<TextBox>(TextBox::Options{.name = L"Name", .maxLength = 16}, L"London");
+    box->select(1, 3);
+    const Theme theme{Appearance{.dark = true}};
+    theme.apply(*box);
+    require(box->text() == L"London" && box->selection().start == 1 && box->selection().end == 3 &&
+            box->options().maxLength == 16, "Styling replaced the editor state");
+    ElementTree tree(box);
+    tree.set_viewport({160, 32});
+    tree.focus(box.get());
+    require(pixel(app, tree, 80, 31) == theme.tokens().accent, "Focused editor has no accent underline");
+    box->set_enabled(false);
+    Theme{Appearance{.highContrast = true, .colors = {.buttonText = 0xffffff, .grayText = 0xe05020}}}.apply(*box);
+    const auto ink = pixel(app, tree, 4, 4, 96, 80, 24);
+    require((ink >> 16) > 120 && (ink & 255) < 50 && pixel(app, tree, 100, 16) == 0,
+            "Disabled Rich Edit glyphs did not use GrayText on the control face");
+}
 }
 
 int main(int argc, char**) try {
@@ -142,6 +160,7 @@ int main(int argc, char**) try {
     buttons(app);
     choices(app);
     ranges(app);
+    editing(app);
     app.close();
     return 0;
 } catch (const winrt::hresult_error& error) {

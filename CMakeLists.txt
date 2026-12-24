@@ -18,6 +18,7 @@ add_library(ComposiaWinUI3 STATIC
     src/Button.cpp
     src/Choice.cpp
     src/Range.cpp
+    src/TextBox.cpp
 )
 add_library(Composia::WinUI3 ALIAS ComposiaWinUI3)
 set_target_properties(ComposiaWinUI3 PROPERTIES EXPORT_NAME WinUI3 DEBUG_POSTFIX d)
@@ -26,7 +27,7 @@ target_compile_options(ComposiaWinUI3 PRIVATE /W4)
 target_include_directories(ComposiaWinUI3 PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
-target_link_libraries(ComposiaWinUI3 PUBLIC Composia::Controls)
+target_link_libraries(ComposiaWinUI3 PUBLIC Composia::Controls PRIVATE dxguid)
 
 if(COMPOSIA_WINUI3_TESTS)
     enable_testing()

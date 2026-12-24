@@ -6,3 +6,4 @@
   accent and subtle button renderers.
 - Draw Toggle as a check box or switch and show RadioGroup selection.
 - Support horizontal and vertical Slider and Splitter controls.
+- Style TextBox with a focus underline and native selection and caret.

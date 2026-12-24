@@ -22,6 +22,8 @@ public:
     void apply(controls::RadioGroup&) const;
     void apply(controls::Slider&) const;
     void apply(controls::Splitter&) const;
+    // Applies the type size and padding, which can reset Composia's preferred size.
+    void apply(TextBox&) const;
 private:
     controls::StyleTokens tokens_;
     bool dark_, contrast_;
