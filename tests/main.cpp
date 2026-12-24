@@ -109,12 +109,39 @@ void choices(Application& app) {
     require(radios->selected() == 1 && pixel(app, tree, 10, 80) == theme.tokens().accentForeground,
             "Radio indicator did not follow the keyboard");
 }
+
+void ranges(Application& app) {
+    const Theme theme{Appearance{}};
+    for (auto axis : {layout::Axis::horizontal, layout::Axis::vertical}) {
+        const bool vertical = axis == layout::Axis::vertical;
+        auto slider = std::make_shared<ui::Slider>(L"Gain", -50, 50, 25, 1, 10, axis);
+        theme.apply(*slider);
+        ElementTree tree(slider);
+        tree.set_viewport(vertical ? layout::Size{32, 200} : layout::Size{200, 32});
+        require(pixel(app, tree, vertical ? 16 : 150, vertical ? 50 : 16) == theme.tokens().accent,
+                "Slider thumb did not use the range and axis");
+        require((pixel(app, tree, vertical ? 21 : 155, vertical ? 50 : 16) >> 16) > 128,
+                "The resting thumb did not scale down inside the white disc");
+        tree.pointer({PointerEvent::Kind::move, {10, 10}});
+        require(pixel(app, tree, vertical ? 16 : 150, vertical ? 50 : 16) != theme.tokens().accent,
+                "The slider thumb ignored hover");
+        auto splitter = std::make_shared<ui::Splitter>(L"Divider", 0, 200, 100, axis);
+        theme.apply(*splitter);
+        ElementTree panes(splitter);
+        panes.set_viewport(vertical ? layout::Size{200, 9} : layout::Size{9, 200});
+        const auto idle = pixel(app, panes, 4, 4);
+        panes.pointer({PointerEvent::Kind::move, {4, 4}});
+        require(pixel(app, panes, 4, 4) != idle && splitter->state().hovered,
+                "No pointer feedback on the divider");
+    }
+}
 }
 
 int main(int argc, char**) try {
     Application app{argc > 1};
     buttons(app);
     choices(app);
+    ranges(app);
     app.close();
     return 0;
 } catch (const winrt::hresult_error& error) {

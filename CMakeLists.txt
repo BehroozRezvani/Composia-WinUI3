@@ -17,6 +17,7 @@ add_library(ComposiaWinUI3 STATIC
     src/Drawing.cpp
     src/Button.cpp
     src/Choice.cpp
+    src/Range.cpp
 )
 add_library(Composia::WinUI3 ALIAS ComposiaWinUI3)
 set_target_properties(ComposiaWinUI3 PROPERTIES EXPORT_NAME WinUI3 DEBUG_POSTFIX d)

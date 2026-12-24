@@ -20,6 +20,8 @@ public:
     void apply(controls::Button&, ButtonStyle = ButtonStyle::standard) const;
     void apply(controls::Toggle&, ToggleStyle = ToggleStyle::checkBox) const;
     void apply(controls::RadioGroup&) const;
+    void apply(controls::Slider&) const;
+    void apply(controls::Splitter&) const;
 private:
     controls::StyleTokens tokens_;
     bool dark_, contrast_;
