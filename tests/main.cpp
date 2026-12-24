@@ -73,11 +73,48 @@ void buttons(Application& app) {
     Theme{Appearance{.highContrast = true, .colors = {.buttonFace = 0x224466}}}.apply(*button);
     require(pixel(app, tree, 10, 16, 192) == 0x224466, "Ignored contrast theme button face");
 }
+
+void choices(Application& app) {
+    Theme theme{Appearance{.dark = true}};
+    auto box = std::make_shared<ui::Toggle>(L"Updates", true);
+    auto radios = std::make_shared<ui::RadioGroup>(L"Sort", std::vector<std::wstring>{L"Date", L"Size"});
+    auto panel = std::make_shared<Element>(ElementLayout{ElementLayout::Kind::stack});
+    panel->add(box);
+    panel->add(radios);
+    ElementTree tree(panel);
+    tree.set_viewport({160, 100});
+    theme.apply(*box);
+    theme.apply(*radios);
+    require(pixel(app, tree, 4, 11) == theme.tokens().accent, "Missing check box fill");
+    theme.apply(*box, winui3::ToggleStyle::toggleSwitch);
+    require(pixel(app, tree, 30, 16) == theme.tokens().accentForeground, "Switch knob is on the wrong side");
+    tree.focus(box.get());
+    tree.key({VK_SPACE, true});
+    tree.key({VK_SPACE, false});
+    require(!box->checked(), "Switch did not toggle");
+    const Theme contrast{Appearance{.highContrast = true,
+        .colors = {.window = 0x222222, .buttonFace = 0, .buttonText = 0xffffff,
+                   .highlight = 0x00ffff, .highlightText = 0x201020, .grayText = 0xb0b0b0}}};
+    contrast.apply(*box);
+    tree.pointer({PointerEvent::Kind::move, {10, 16}});
+    require(pixel(app, tree, 4, 11) == 0x201020, "Hover looks like a checked box");
+    box->set_checked(true);
+    require(pixel(app, tree, 4, 11) == 0xffffff, "Checked hover lost its contrast state");
+    box->set_enabled(false);
+    require(pixel(app, tree, 4, 11) == 0xb0b0b0, "Disabled check box ignored GrayText");
+    box->set_enabled(true);
+    tree.focus(box.get());
+    tree.key({VK_TAB, true});
+    tree.key({VK_DOWN, true});
+    require(radios->selected() == 1 && pixel(app, tree, 10, 80) == theme.tokens().accentForeground,
+            "Radio indicator did not follow the keyboard");
+}
 }
 
 int main(int argc, char**) try {
     Application app{argc > 1};
     buttons(app);
+    choices(app);
     app.close();
     return 0;
 } catch (const winrt::hresult_error& error) {

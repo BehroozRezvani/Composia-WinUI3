@@ -4,6 +4,7 @@
 
 namespace composia::winui3 {
 
+enum class ToggleStyle { checkBox, toggleSwitch };
 enum class ButtonStyle { standard, accent, subtle };
 
 // A snapshot of the application appearance. Apply on the UI thread. Controls keep their
@@ -17,6 +18,8 @@ public:
     [[nodiscard]] bool high_contrast() const noexcept { return contrast_; }
 
     void apply(controls::Button&, ButtonStyle = ButtonStyle::standard) const;
+    void apply(controls::Toggle&, ToggleStyle = ToggleStyle::checkBox) const;
+    void apply(controls::RadioGroup&) const;
 private:
     controls::StyleTokens tokens_;
     bool dark_, contrast_;
