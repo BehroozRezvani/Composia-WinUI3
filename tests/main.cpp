@@ -2,6 +2,7 @@
 #include <composia/Application.hpp>
 #include <composia/ScopedSurfaceDraw.hpp>
 #include <composia/TextBox.hpp>
+#include <composia/List.hpp>
 #include <algorithm>
 #include <iostream>
 
@@ -153,6 +154,52 @@ void editing(Application& app) {
     require((ink >> 16) > 120 && (ink & 255) < 50 && pixel(app, tree, 100, 16) == 0,
             "Disabled Rich Edit glyphs did not use GrayText on the control face");
 }
+
+void rows(Application& app) {
+    const Theme theme{Appearance{}};
+    ui::Items items{.count = 10000, .label = [](std::size_t i) { return std::to_wstring(i); }};
+    auto list = std::make_shared<ui::List>(L"Results", std::move(items));
+    theme.apply(*list);
+    ElementTree tree(list);
+    tree.set_viewport({200, 96});
+    list->select(0);
+    require(pixel(app, tree, 5, 16) == theme.tokens().accent && list->realized_count() < 10,
+            "Selection is missing or the list lost virtualization");
+    tree.set_background(0xffffff);
+    const auto selected = pixel(app, tree, 120, 16);
+    tree.pointer({PointerEvent::Kind::move, {60, 16}});
+    require(pixel(app, tree, 120, 16) > selected, "Selected hover should use the lighter tertiary fill");
+    list->set_items(ui::Items::strings({L"One", L"Two"}));
+    list->select(1);
+    require(pixel(app, tree, 5, 48) == theme.tokens().accent, "Selection stayed with the old items");
+    // The default context menu width leaves room for this entire label and shortcut.
+    auto entry = ui::Items::strings({L"Copy as path"});
+    entry.checked = [](std::size_t) { return std::optional{true}; };
+    auto menu = std::make_shared<ui::List>(L"Commands", entry, 32, 32, ui::ListRole::menu);
+    ElementTree popup(menu);
+    popup.set_viewport({200, 32});
+    Theme{Appearance{.dark = true}}.apply(*menu);
+    const auto lastLetter = pixel(app, popup, 110, 4, 96, 14, 24);
+    entry.accelerator = [](std::size_t) { return L"Ctrl+C"; };
+    menu->set_items(entry);
+    require(lastLetter && pixel(app, popup, 110, 4, 96, 14, 24) == lastLetter,
+            "Shortcut reserved unused space and truncated the label");
+
+    auto commands = ui::Items::strings({L"Copy as path", L"", L"Folder"});
+    commands.checked = [](std::size_t i) { return std::optional<bool>{i == 0}; };
+    commands.accelerator = [](std::size_t i) { return i == 0 ? L"Ctrl+C" : L""; };
+    commands.separator = [](std::size_t i) { return i == 1; };
+    commands.level = [](std::size_t) { return 0u; };
+    commands.expanded = [](std::size_t i) { return i == 2 ? std::optional{true} : std::nullopt; };
+    list->set_items(std::move(commands));
+    tree.pointer_leave();
+    require(pixel(app, tree, 60, 36) != 0xffffff && pixel(app, tree, 60, 35) == 0xffffff,
+            "Separator does not occupy its own row");
+    tree.set_background(0);
+    Theme{Appearance{.dark = true}}.apply(*list);
+    require(pixel(app, tree, 14, 51, 96, 13, 12) > 0 && pixel(app, tree, 150, 4, 96, 34, 24) > 0,
+            "Tree marker or accelerator was omitted");
+}
 }
 
 int main(int argc, char**) try {
@@ -161,6 +208,7 @@ int main(int argc, char**) try {
     choices(app);
     ranges(app);
     editing(app);
+    rows(app);
     app.close();
     return 0;
 } catch (const winrt::hresult_error& error) {

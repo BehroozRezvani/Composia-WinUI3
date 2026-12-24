@@ -2,6 +2,10 @@
 
 #include <composia/Control.hpp>
 
+namespace composia::controls {
+class List;
+}
+
 namespace composia::winui3 {
 
 enum class ToggleStyle { checkBox, toggleSwitch };
@@ -24,6 +28,8 @@ public:
     void apply(controls::Splitter&) const;
     // Applies the type size and padding, which can reset Composia's preferred size.
     void apply(TextBox&) const;
+    void apply(controls::ScrollView&) const;
+    void apply(controls::List&) const;
 private:
     controls::StyleTokens tokens_;
     bool dark_, contrast_;
