@@ -10,3 +10,4 @@
 - Style ScrollView, List, tree levels, check marks, accelerators and separators.
 - Style Dropdown, Menu, ContextMenu and AutoSuggest rows.
 - Add Theme::apply(window) and Theme::apply_tree for an existing control tree.
+- Add a live gallery with system, light and dark theme selection.

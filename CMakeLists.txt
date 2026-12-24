@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 project(ComposiaWinUI3 VERSION 0.1.0 LANGUAGES CXX)
 
+option(COMPOSIA_WINUI3_GALLERY "Build the interactive control gallery" ${PROJECT_IS_TOP_LEVEL})
 option(COMPOSIA_WINUI3_TESTS "Build renderer tests" ${PROJECT_IS_TOP_LEVEL})
 option(COMPOSIA_WINUI3_INSTALL "Install the library and CMake package" ${PROJECT_IS_TOP_LEVEL})
 
@@ -32,12 +33,20 @@ target_include_directories(ComposiaWinUI3 PUBLIC
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_link_libraries(ComposiaWinUI3 PUBLIC Composia::Controls PRIVATE dxguid)
 
+if(COMPOSIA_WINUI3_GALLERY)
+    add_executable(winui3-gallery WIN32 gallery/main.cpp ${COMPOSIA_MANIFEST})
+    target_link_libraries(winui3-gallery PRIVATE Composia::WinUI3)
+endif()
+
 if(COMPOSIA_WINUI3_TESTS)
     enable_testing()
     add_executable(winui3-tests tests/main.cpp ${COMPOSIA_MANIFEST})
     target_link_libraries(winui3-tests PRIVATE Composia::WinUI3)
     add_test(NAME winui3 COMMAND winui3-tests)
     add_test(NAME winui3-warp COMMAND winui3-tests --warp)
+    if(TARGET winui3-gallery)
+        add_test(NAME gallery COMMAND winui3-gallery --smoke)
+    endif()
 endif()
 
 if(COMPOSIA_WINUI3_INSTALL)
