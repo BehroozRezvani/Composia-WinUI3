@@ -2,7 +2,8 @@
 #include <composia/Application.hpp>
 #include <composia/ScopedSurfaceDraw.hpp>
 #include <composia/TextBox.hpp>
-#include <composia/List.hpp>
+#include <composia/Picker.hpp>
+#include <composia/ElementWindow.hpp>
 #include <algorithm>
 #include <iostream>
 
@@ -200,6 +201,35 @@ void rows(Application& app) {
     require(pixel(app, tree, 14, 51, 96, 13, 12) > 0 && pixel(app, tree, 150, 4, 96, 34, 24) > 0,
             "Tree marker or accelerator was omitted");
 }
+
+void popups(Application& app) {
+    Theme theme{Appearance{}};
+    auto field = std::make_shared<ui::Dropdown>(L"Color", ui::Items::strings({L"Blue", L"Green"}));
+    field->set_selected(0);
+    theme.apply(*field);
+    require(field->tokens().background == field->popup().tokens().background,
+            "Popup window and list have different backgrounds");
+    auto panel = std::make_shared<Element>(ElementLayout{ElementLayout::Kind::stack});
+    panel->add(field);
+    ElementTree tree(std::make_shared<ui::PopupHost>(panel));
+    tree.set_viewport({200, 160});
+    tree.update_layout();
+    require(field->open() && pixel(app, tree, 5, 48) == theme.tokens().accent,
+            "The hosted popup did not draw the selected item");
+    tree.key({VK_DOWN, true});
+    tree.key({VK_ESCAPE, true});
+    require(!field->expanded() && field->selected() == 0, "Escape committed the preview");
+    ui::ContextMenu menu(L"Actions", ui::Items::strings({L"Copy"}));
+    theme.apply(menu);
+    auto editor = std::make_shared<TextBox>(TextBox::Options{.name = L"City"});
+    ElementWindow window{app, L"Suggestions", 200, 100, editor};
+    ui::AutoSuggest suggestions(window, editor, [](std::wstring, ui::AutoSuggest::Reply reply) {
+        reply({L"London"});
+    });
+    theme.apply(suggestions);
+    require(suggestions.popup().tokens().background == field->popup().tokens().background,
+            "Suggestions do not share the popup palette");
+}
 }
 
 int main(int argc, char**) try {
@@ -209,6 +239,7 @@ int main(int argc, char**) try {
     ranges(app);
     editing(app);
     rows(app);
+    popups(app);
     app.close();
     return 0;
 } catch (const winrt::hresult_error& error) {

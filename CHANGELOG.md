@@ -8,3 +8,4 @@
 - Support horizontal and vertical Slider and Splitter controls.
 - Style TextBox with a focus underline and native selection and caret.
 - Style ScrollView, List, tree levels, check marks, accelerators and separators.
+- Style Dropdown, Menu, ContextMenu and AutoSuggest rows.
