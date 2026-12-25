@@ -93,7 +93,9 @@ Explicit height limits still apply. Restyling dismisses an open preview.
 Detached popups use the Windows frame and shadow and request system acrylic.
 Windows controls whether the material is visible. Hosted popups and contrast
 themes use solid backgrounds. Older SDKs keep their original dropdown placement
-and row sizes.
+and row sizes. Suggestions and dropdowns without the extended picker API
+update selection markers immediately because the renderer cannot distinguish
+two openings with identical labels.
 
 ## Build and test
 

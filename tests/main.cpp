@@ -1,5 +1,6 @@
 #include <composia/WinUI3.hpp>
 #include "../src/Motion.hpp"
+#include "../src/Rows.hpp"
 #include <composia/Application.hpp>
 #include <composia/TextLayout.hpp>
 #include <composia/ScopedSurfaceDraw.hpp>
@@ -416,6 +417,11 @@ void rows(Application& app) {
     list->set_items(ui::Items::strings({L"One", L"Two"}));
     list->select(0);
     require(pixel(app, tree, 5, 16) == theme.tokens().accent, "New rows inherited an old marker transition");
+    // AutoSuggest can replace its results while the first label stays the same.
+    list->set_row_renderer(winui3::detail::rows(*list, theme));
+    require(pixel(app, tree, 5, 16) == theme.tokens().accent, "The suggestion marker is missing");
+    list->set_items(ui::Items::strings({L"One"}));
+    require(pixel(app, tree, 5, 16) != theme.tokens().accent, "The old suggestion stayed marked");
     // The default context menu width leaves room for this entire label and shortcut.
     auto entry = ui::Items::strings({L"Copy as path"});
     entry.checked = [](std::size_t) { return std::optional{true}; };

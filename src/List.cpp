@@ -30,6 +30,9 @@ void chevron(Paint p, float x, float y, bool expanded, Brush ink) {
 // Bound the layout cache independently of the number of items in the model.
 controls::List::RowRenderer rows(const controls::List& list, const Theme& theme, bool framedDropdown,
                                  std::function<void()> repaint, std::shared_ptr<Reveal> reveal) {
+    // Suggestion lists and older popup controllers can reopen with identical
+    // labels and no opening notification. Never carry a marker across queries.
+    const bool animate = theme.animations() && (framedDropdown || repaint);
     // Controllers expose a read-only popup list. Damage the marker strip in its
     // current parent, which may change each time the popup opens.
     if (!repaint) {
@@ -42,7 +45,7 @@ controls::List::RowRenderer rows(const controls::List& list, const Theme& theme,
         };
     }
     return [&list, framedDropdown, dark = theme.dark(), contrast = theme.high_contrast(), cache = std::array<Row, 32>{},
-            motion = Motion{theme.animations()}, repaint = std::move(repaint), reveal = std::move(reveal)]
+            motion = Motion{animate}, repaint = std::move(repaint), reveal = std::move(reveal)]
         (ScopedSurfaceDraw& draw, std::size_t i, std::wstring_view text, layout::Size size, State s, const StyleTokens& t) mutable {
         if (reveal && reveal->resetMarkers) {
             for (auto& cached : cache) { cached.index.reset(); }
