@@ -467,6 +467,20 @@ void dropdown_frame(Application& app, const std::shared_ptr<Field>& field) {
 }
 
 void popups(Application& app) {
+    {
+        auto trigger = std::make_shared<ui::Dropdown>(L"Size", ui::Items::strings({L"Small"}));
+        Theme{Appearance{}}.apply(*trigger);
+        ElementTree tree(trigger);
+        tree.set_viewport({120, 32});
+        tree.set_background(0xffffff);
+        pixel(app, tree, 102, 19);
+        tree.pointer({PointerEvent::Kind::down, {10, 16}, PointerEvent::Button::left});
+        (void)tree.take_dirty_bounds();
+        const auto before = pixel(app, tree, 102, 19);
+        next_frame(tree);
+        Theme{Appearance{.animations = false}}.apply(*trigger);
+        require(pixel(app, tree, 102, 19) < before, "The dropdown chevron did not move on press");
+    }
     dropdown_frame(app, std::make_shared<ui::Dropdown>(L"Theme", ui::Items::strings({L"Light", L"Dark", L"Custom"})));
     Theme theme{Appearance{}};
     auto field = std::make_shared<ui::Dropdown>(L"Color", ui::Items::strings({L"Blue", L"Green"}));

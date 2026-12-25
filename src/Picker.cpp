@@ -1,4 +1,5 @@
 #include "Drawing.hpp"
+#include "Motion.hpp"
 #include "Rows.hpp"
 #include <composia/Picker.hpp>
 #include <dwmapi.h>
@@ -61,7 +62,8 @@ void Theme::apply(controls::Picker& picker) const {
     const bool menu = picker.popup().role() == controls::ListRole::menu;
     const auto palette = popup_tokens(*this);
     picker.set_tokens(palette);
-    picker.set_renderer([menu, dark = dark_, contrast = contrast_, label = Label{}]
+    picker.set_renderer([&picker, menu, dark = dark_, contrast = contrast_, label = Label{},
+                         motion = Motion{animations_ && !menu}, hover = Transition{}, press = Transition{}]
         (ScopedSurfaceDraw& draw, const controls::Control& c, State s, const StyleTokens& t) mutable {
         const auto& trigger = static_cast<const controls::Picker&>(c);
         const auto r = bounds(c);
@@ -71,7 +73,18 @@ void Theme::apply(controls::Picker& picker) const {
         auto ink = contrast && !s.disabled && (s.hovered || s.pressed) ? p.accent() : p.text();
         const auto text = menu || !trigger.selected() ? c.name() : trigger.selected_text();
         label.paint(draw, text, t.fontSize, {12, 0, r.width - 44, r.height - 1}, ink);
-        const float x = r.width - 17, y = r.height / 2 + (s.pressed ? 1 : 0);
+        auto animation = motion.frame();
+        if (!s.hovered || s.disabled) { hover = Transition{0}; }
+        const float entering = s.hovered && !s.disabled ? hover.to(animation, 1, normal) : 0;
+        const float dip = 4 * entering * (1 - entering);
+        const float push = press.to(animation, s.pressed ? 1.f : 0.f, s.pressed ? faster : fast);
+        const float x = r.width - 17, y = r.height / 2 + push + dip;
+        if (animation.moving) {
+            motion.request([&picker] {
+                const auto r = picker.bounds();
+                picker.invalidate({r.width - 24, 0, 14, r.height});
+            });
+        }
         const auto arrow = menu || contrast || s.disabled ? ink : p.neutral(dark ? .79f : .61f);
         draw.context()->DrawLine({x - 5, y - 2}, {x, y + 3}, arrow, 1.3f);
         draw.context()->DrawLine({x, y + 3}, {x + 5, y - 2}, arrow, 1.3f);
