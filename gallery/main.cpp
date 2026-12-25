@@ -49,10 +49,14 @@ int gallery(Application& app, int show, bool smoke) {
     bar->set_preferred_size({256, 4});
     auto ring = std::make_shared<ui::Progress>(L"Progress ring", 0, 100, slider->value());
     ring->set_preferred_size({32, 32});
-    auto track = slider->on_change([&](double value) {
+    auto busy = std::make_shared<ui::Toggle>(L"Busy");
+    auto updateProgress = [&] {
+        const auto value = busy->checked() ? std::nullopt : std::optional{slider->value()};
         bar->set_value(value);
         ring->set_value(value);
-    });
+    };
+    auto track = slider->on_change([&](double) { updateProgress(); });
+    auto showBusy = busy->on_change([&](bool) { updateProgress(); });
     auto field = std::make_shared<TextBox>(TextBox::Options{.name = L"City", .placeholder = L"Enter a city"}, L"London");
     auto cities = std::make_shared<ui::List>(L"Cities", ui::Items::strings({
         L"London", L"Lisbon", L"Paris", L"Prague", L"Vienna", L"Stockholm"}), 36, 108);
@@ -66,6 +70,7 @@ int gallery(Application& app, int show, bool smoke) {
         toggle->set_checked(true);
         radio->select(1);
         slider->set_value(65);
+        busy->set_checked(false);
         cities->select(0);
         cities->reveal(0);
         field->set_text(L"London");
@@ -77,7 +82,7 @@ int gallery(Application& app, int show, bool smoke) {
     section(L"Toggles", box, toggle);
     section(L"Radio buttons", radio);
     section(L"Slider", slider);
-    section(L"Progress", bar, ring);
+    section(L"Progress", busy, bar, ring);
     section(L"Text box", field);
     section(L"List view", cities);
 
@@ -110,7 +115,11 @@ int gallery(Application& app, int show, bool smoke) {
     if (smoke) {
         for (auto i : {1, 2}) {
             mode->set_selected(i);
+            busy->set_checked(true);
             slider->set_value(i * 30);
+            if (bar->value() || ring->value()) { return 1; }
+            (void)window.snapshot({0, 0, 664, 680});
+            busy->set_checked(false);
             if (bar->value() != slider->value() || ring->value() != slider->value()) { return 1; }
             (void)window.snapshot({0, 0, 664, 680});
         }

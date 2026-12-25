@@ -71,6 +71,8 @@ tokens. Apply your variants, token overrides and custom renderers afterwards.
 Style newly inserted controls when creating them, including controls returned
 by `Items::content`. Apply the theme separately to each ContextMenu and
 AutoSuggest controller. The [gallery](gallery/main.cpp) shows a complete application.
+Move the slider to update both progress indicators. Select **Busy** to try the
+indeterminate states and clear it to resume at the slider's current value.
 
 Button, toggle and radio labels use the applied font to request enough room in
 the extended SDK. Preferred sizes act as minimums. Reapply the theme after a
