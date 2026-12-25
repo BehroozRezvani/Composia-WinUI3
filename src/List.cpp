@@ -29,7 +29,7 @@ void chevron(Paint p, float x, float y, bool expanded, Brush ink) {
 // The list owns this callback. Look up optional metadata in its current model after set_items.
 // Bound the layout cache independently of the number of items in the model.
 controls::List::RowRenderer rows(const controls::List& list, const Theme& theme, bool framedDropdown,
-                                 std::function<void()> repaint) {
+                                 std::function<void()> repaint, std::shared_ptr<Reveal> reveal) {
     // Controllers expose a read-only popup list. Damage the marker strip in its
     // current parent, which may change each time the popup opens.
     if (!repaint) {
@@ -42,8 +42,21 @@ controls::List::RowRenderer rows(const controls::List& list, const Theme& theme,
         };
     }
     return [&list, framedDropdown, dark = theme.dark(), contrast = theme.high_contrast(), cache = std::array<Row, 32>{},
-            motion = Motion{theme.animations()}, repaint = std::move(repaint)]
+            motion = Motion{theme.animations()}, repaint = std::move(repaint), reveal = std::move(reveal)]
         (ScopedSurfaceDraw& draw, std::size_t i, std::wstring_view text, layout::Size size, State s, const StyleTokens& t) mutable {
+        if (reveal && reveal->resetMarkers) {
+            for (auto& cached : cache) { cached.index.reset(); }
+            reveal->resetMarkers = false;
+        }
+        const bool clip = reveal && (reveal->top > 0 || reveal->bottom > 0);
+        if (clip) {
+            const float y = static_cast<float>(list.row_bounds(i).y - list.scroll_offset());
+            const float top = std::max(0.f, reveal->top - y);
+            const float bottom = std::min(size.height, list.bounds().height - reveal->bottom - y);
+            if (top >= bottom) { return; }
+            draw.context()->PushAxisAlignedClip({0, top, size.width, bottom}, D2D1_ANTIALIAS_MODE_ALIASED);
+        }
+        const auto restore = wil::scope_exit([&] { if (clip) { draw.context()->PopAxisAlignedClip(); } });
         const Paint p{draw, t, s, dark, contrast};
         auto& row = cache[i % cache.size()];
         const bool menu = list.role() == controls::ListRole::menu;

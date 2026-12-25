@@ -463,6 +463,25 @@ void dropdown_frame(Application& app, const std::shared_ptr<Field>& field) {
                 theme.apply(*field);
             }
         }
+        Theme{Appearance{}}.apply(*field);
+        field->set_selected(1);
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            require(field->open(), "The animated popup did not reopen");
+            (void)tree.take_dirty_bounds();
+            require(pixel(app, tree, 90, 62) == 0x543210, "The popup did not start at the selected row");
+            next_frame(tree);
+            const auto deadline = GetTickCount64() + 3000;
+            while (pixel(app, tree, 90, 62) == 0x543210) {
+                require(GetTickCount64() < deadline, "The popup never opened fully");
+                next_frame(tree);
+            }
+            require(field->selected() == 1 && field->focused(), "Motion changed selection or focus");
+            field->close();
+        }
+        field->set_selected(0);
+        require(field->open() && pixel(app, tree, 23, 116) == field->tokens().accent,
+                "The first frame on reopening showed the old selection");
+        field->close();
     }
 }
 

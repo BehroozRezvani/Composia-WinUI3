@@ -10,6 +10,10 @@ struct DropdownMetrics {
     static constexpr float inset = 1, label = 13;
     static constexpr float frameRadius(float rowRadius) { return rowRadius + 4; }
 };
+struct Reveal {
+    float top{}, bottom{}; // Hidden DIPs from each edge of a hosted list.
+    bool resetMarkers{};
+};
 controls::List::RowRenderer rows(const controls::List&, const Theme&, bool framedDropdown = false,
-                                 std::function<void()> repaint = {});
+                                 std::function<void()> repaint = {}, std::shared_ptr<Reveal> = {});
 }

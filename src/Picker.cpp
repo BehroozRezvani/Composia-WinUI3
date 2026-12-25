@@ -3,6 +3,7 @@
 #include "Rows.hpp"
 #include <composia/Picker.hpp>
 #include <dwmapi.h>
+#include <algorithm>
 
 namespace composia::winui3 {
 namespace {
@@ -23,17 +24,50 @@ void frame(const Paint& p, Rect r) {
     p.outline(r, radius, p.brush(p.t.border));
 }
 
+Reveal opening_row(const controls::List& list) {
+    const auto i = list.current().value_or(0);
+    if (i >= list.items().count) { return {}; }
+    const auto row = list.row_bounds(i);
+    const auto top = static_cast<float>(row.y - list.scroll_offset());
+    const float height = list.bounds().height;
+    if (top >= height || top + row.height <= 0) { return {}; }
+    return {std::max(0.f, top), std::max(0.f, height - top - row.height)};
+}
+
+// Each hosted opening gets its own copy of the frame painter. Keep the reveal
+// anchored to the initial row while the user navigates or scrolls.
+struct HostedOpening {
+    Motion motion;
+    Transition progress{0};
+    std::optional<Reveal> start{};
+
+    void update(const controls::List& list, Reveal& hidden) {
+        if (!start) {
+            start = opening_row(list);
+            hidden.resetMarkers = true;
+        }
+        auto animation = motion.frame();
+        const float remaining = 1 - progress.to(animation, 1);
+        hidden.top = start->top * remaining;
+        hidden.bottom = start->bottom * remaining;
+        if (animation.moving) {
+            motion.request([&list] { if (auto* parent = list.parent()) { parent->invalidate(); } });
+        }
+    }
+};
+
 // Older SDKs expose just the list renderer. Keep their in-list margins.
 template<class Picker>
 void popup_look(Picker& picker, const Theme& theme, StyleTokens t, bool menu) {
     const bool dark = theme.dark(), contrast = theme.high_contrast();
     const bool framed = !menu && requires { typename Picker::PopupPresentation; };
+    const auto reveal = framed && theme.animations() ? std::make_shared<Reveal>() : nullptr;
     picker.set_popup_renderer([framed, dark, contrast]
         (ScopedSurfaceDraw& draw, const controls::Control& list, State s, const StyleTokens& t) {
         if (framed || dynamic_cast<const controls::StyleScope*>(list.parent())) { return; }
         frame({draw, t, s, dark, contrast}, bounds(list));
     });
-    picker.set_row_renderer(rows(picker.popup(), theme, framed));
+    picker.set_row_renderer(rows(picker.popup(), theme, framed, {}, reveal));
     if constexpr (requires { typename Picker::PopupPresentation; }) {
         if (menu) { return; }
         // Only the frame uses the window edge color. List separators keep their own stroke.
@@ -42,10 +76,23 @@ void popup_look(Picker& picker, const Theme& theme, StyleTokens t, bool menu) {
             .minimumRowHeight = DropdownMetrics::rowHeight,
             .padding = DropdownMetrics::padding,
             .alignSelection = true,
-            .paintHost = [t, dark, contrast](ScopedSurfaceDraw& draw, layout::Size size) {
-                frame({draw, t, {}, dark, contrast}, {0, 0, size.width, size.height});
+            .paintHost = [t, dark, contrast, reveal, &list = picker.popup(),
+                          opening = HostedOpening{Motion{theme.animations()}}]
+                (ScopedSurfaceDraw& draw, layout::Size size) mutable {
+                Rect r{0, 0, size.width, size.height};
+                if (reveal) {
+                    opening.update(list, *reveal);
+                    // The host also paints custom children, separators and scrollbars
+                    // outside the row renderer. Keep a full backdrop under those.
+                    if (!list.items().content && !list.items().separator && list.scroll_limit() == 0) {
+                        r.y += reveal->top;
+                        r.height -= reveal->top + reveal->bottom;
+                    }
+                }
+                frame({draw, t, {}, dark, contrast}, r);
             },
-            .prepareWindow = [t, contrast](auto& window) {
+            .prepareWindow = [t, contrast, reveal](auto& window) {
+                if (reveal) { *reveal = {}; }
                 // Let DWM draw the rounded edge and shadow once. Keep the opaque fallback
                 // on systems without a backdrop and in Windows contrast themes.
                 const auto backdrop = contrast ? Window::Backdrop::none : Window::Backdrop::acrylic;
