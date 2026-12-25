@@ -25,13 +25,14 @@ void chevron(Paint p, float x, float y, bool expanded, Brush ink) {
 
 // The list owns this callback. Look up optional metadata in its current model after set_items.
 // Bound the layout cache independently of the number of items in the model.
-controls::List::RowRenderer rows(const controls::List& list, const Theme& theme) {
-    return [&list, dark = theme.dark(), contrast = theme.high_contrast(), cache = std::array<Row, 32>{}]
+controls::List::RowRenderer rows(const controls::List& list, const Theme& theme, bool framedDropdown) {
+    return [&list, framedDropdown, dark = theme.dark(), contrast = theme.high_contrast(), cache = std::array<Row, 32>{}]
         (ScopedSurfaceDraw& draw, std::size_t i, std::wstring_view text, layout::Size size, State s, const StyleTokens& t) mutable {
         const Paint p{draw, t, s, dark, contrast};
         auto& row = cache[i % cache.size()];
         const bool menu = list.role() == controls::ListRole::menu;
-        const Rect r{4, 2, size.width - 8, size.height - 4};
+        const float inset = framedDropdown ? DropdownMetrics::inset : 4;
+        const Rect r{inset, 2, size.width - 2 * inset, size.height - 4};
         const float y = size.height / 2;
         const bool highlight = !s.disabled && (s.hovered || s.pressed || s.selected);
         if (highlight) {
@@ -41,11 +42,14 @@ controls::List::RowRenderer rows(const controls::List& list, const Theme& theme)
         }
         if (s.selected && !menu) {
             const float h = std::clamp(r.height - 4, 0.f, s.pressed ? 10.f : 16.f);
-            p.fill({r.x, y - h / 2, 3, h}, 1.5f, s.disabled ? p.text() : p.brush(contrast ? t.accentForeground : t.accent));
+            const float x = r.x + (framedDropdown ? 1 : 0);
+            const float top = framedDropdown ? std::round(y - h / 2) : y - h / 2;
+            p.fill({x, top, 3, h}, 1.5f, s.disabled ? p.text() : p.brush(contrast ? t.accentForeground : t.accent));
         }
         const auto ink = p.text(contrast && highlight);
         const auto& items = list.items();
-        float left = 16;
+        const float margin = framedDropdown ? DropdownMetrics::label : 16;
+        float left = margin;
         if (items.level || items.expanded) {
             if (items.level) { left += 16 * static_cast<float>(items.level(i)); }
             if (items.expanded) {
@@ -60,17 +64,19 @@ controls::List::RowRenderer rows(const controls::List& list, const Theme& theme)
             }
             left += 24;
         }
-        float right = size.width - 16;
+        float right = size.width - margin;
+        // The dropdown's text baseline sits one DIP above the centered line box.
+        const float textHeight = size.height - (framedDropdown ? 2 : 0);
         if (items.accelerator) {
             const auto key = items.accelerator(i);
             if (!key.empty()) {
                 const float width = std::max(0.f, (right - left) * .45f);
-                row.shortcut.paint(draw, key, t.fontSize, {right - width, 0, width, size.height},
+                row.shortcut.paint(draw, key, t.fontSize, {right - width, 0, width, textHeight},
                                    contrast || s.disabled ? ink : p.neutral(dark ? .79f : .61f), DWRITE_TEXT_ALIGNMENT_TRAILING);
                 right -= std::min(width, std::ceil(row.shortcut.width())) + 8;
             }
         }
-        row.label.paint(draw, text, t.fontSize, {left, 0, right - left, size.height}, ink);
+        row.label.paint(draw, text, t.fontSize, {left, 0, right - left, textHeight}, ink);
         p.focus(r);
     };
 }

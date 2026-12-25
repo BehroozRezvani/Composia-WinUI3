@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Align dropdowns over the selected row and inset the highlight inside a rounded
+  frame when Composia supports picker presentation. Request system acrylic for
+  detached dropdowns outside contrast themes.
+
 - Measure button, toggle and radio labels and style empty editor hints when supported by Composia.
 - Draw one Progress control as a bar or ring and show a static busy cue for unknown values.
 - Style retained body and title text. The gallery uses the extended SDK, including

@@ -1,6 +1,7 @@
 #include "Drawing.hpp"
 #include "Rows.hpp"
 #include <composia/Picker.hpp>
+#include <dwmapi.h>
 
 namespace composia::winui3 {
 namespace {
@@ -14,12 +15,52 @@ StyleTokens popup_tokens(const Theme& theme) {
     }
     return t;
 }
+
+void frame(const Paint& p, Rect r) {
+    const float radius = DropdownMetrics::frameRadius(p.t.radius);
+    p.fill(r, radius, p.brush(p.t.background));
+    p.outline(r, radius, p.brush(p.t.border));
+}
+
+// Older SDKs expose just the list renderer. Keep their in-list margins.
+template<class Picker>
+void popup_look(Picker& picker, const Theme& theme, StyleTokens t, bool menu) {
+    const bool dark = theme.dark(), contrast = theme.high_contrast();
+    const bool framed = !menu && requires { typename Picker::PopupPresentation; };
+    picker.set_popup_renderer([framed, dark, contrast]
+        (ScopedSurfaceDraw& draw, const controls::Control& list, State s, const StyleTokens& t) {
+        if (framed || dynamic_cast<const controls::StyleScope*>(list.parent())) { return; }
+        frame({draw, t, s, dark, contrast}, bounds(list));
+    });
+    picker.set_row_renderer(rows(picker.popup(), theme, framed));
+    if constexpr (requires { typename Picker::PopupPresentation; }) {
+        if (menu) { return; }
+        // Only the frame uses the window edge color. List separators keep their own stroke.
+        if (!contrast) { t.border = dark ? 0x1b1b1b : 0xeaeaea; }
+        picker.set_popup_presentation({
+            .minimumRowHeight = DropdownMetrics::rowHeight,
+            .padding = DropdownMetrics::padding,
+            .alignSelection = true,
+            .paintHost = [t, dark, contrast](ScopedSurfaceDraw& draw, layout::Size size) {
+                frame({draw, t, {}, dark, contrast}, {0, 0, size.width, size.height});
+            },
+            .prepareWindow = [t, contrast](auto& window) {
+                // Let DWM draw the rounded edge and shadow once. Keep the opaque fallback
+                // on systems without a backdrop and in Windows contrast themes.
+                const auto backdrop = contrast ? Window::Backdrop::none : Window::Backdrop::acrylic;
+                if (window.set_backdrop(backdrop) && !contrast) { window.set_background(t.background, .75f); }
+                const COLORREF border = RGB(t.border >> 16, t.border >> 8, t.border);
+                (void)DwmSetWindowAttribute(window.hwnd(), DWMWA_BORDER_COLOR, &border, sizeof(border));
+            }
+        });
+    }
+}
 }
 
 void Theme::apply(controls::Picker& picker) const {
     const bool menu = picker.popup().role() == controls::ListRole::menu;
-    // A detached popup window takes its background from the trigger, including the corners.
-    picker.set_tokens(popup_tokens(*this));
+    const auto palette = popup_tokens(*this);
+    picker.set_tokens(palette);
     picker.set_renderer([menu, dark = dark_, contrast = contrast_, label = Label{}]
         (ScopedSurfaceDraw& draw, const controls::Control& c, State s, const StyleTokens& t) mutable {
         const auto& trigger = static_cast<const controls::Picker&>(c);
@@ -31,22 +72,13 @@ void Theme::apply(controls::Picker& picker) const {
         const auto text = menu || !trigger.selected() ? c.name() : trigger.selected_text();
         label.paint(draw, text, t.fontSize, {12, 0, r.width - 44, r.height - 1}, ink);
         const float x = r.width - 17, y = r.height / 2 + (s.pressed ? 1 : 0);
-        draw.context()->DrawLine({x - 5, y - 2}, {x, y + 3}, ink, 1.3f);
-        draw.context()->DrawLine({x, y + 3}, {x + 5, y - 2}, ink, 1.3f);
+        const auto arrow = menu || contrast || s.disabled ? ink : p.neutral(dark ? .79f : .61f);
+        draw.context()->DrawLine({x - 5, y - 2}, {x, y + 3}, arrow, 1.3f);
+        draw.context()->DrawLine({x, y + 3}, {x + 5, y - 2}, arrow, 1.3f);
         p.focus(r);
     });
-    picker.set_popup_tokens(popup_tokens(*this));
-    picker.set_popup_renderer([dark = dark_, contrast = contrast_]
-        (ScopedSurfaceDraw& draw, const controls::Control& list, State s, const StyleTokens& t) {
-        // A PopupWindow already has a solid canvas and a system frame. Only a hosted
-        // layer needs its own rounded backdrop. PopupHost puts the list in a canvas.
-        if (dynamic_cast<const controls::StyleScope*>(list.parent())) { return; }
-        const Paint p{draw, t, s, dark, contrast};
-        const auto r = bounds(list);
-        p.fill(r, 8, p.brush(t.background));
-        p.outline(r, 8, p.brush(t.border));
-    });
-    picker.set_row_renderer(rows(picker.popup(), *this));
+    picker.set_popup_tokens(palette);
+    popup_look(picker, *this, palette, menu);
 }
 
 void Theme::apply(controls::ContextMenu& menu) const {

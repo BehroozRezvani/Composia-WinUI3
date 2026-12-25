@@ -257,7 +257,51 @@ void rows(Application& app) {
             "Tree marker or accelerator was omitted");
 }
 
+template<class Field>
+void dropdown_frame(Application& app, const std::shared_ptr<Field>& field) {
+    if constexpr (requires { typename Field::PopupPresentation; }) {
+        field->set_offset({20, 100});
+        field->set_preferred_size({120, 32});
+        auto panel = std::make_shared<Element>(ElementLayout{ElementLayout::Kind::canvas});
+        panel->add(field);
+        ElementTree tree(std::make_shared<ui::PopupHost>(panel));
+        tree.set_viewport({180, 240});
+        tree.set_background(0x543210);
+        tree.update_layout();
+        for (bool dark : {false, true}) {
+            Theme theme{Appearance{.dark = dark, .accent = 0x734da0}};
+            theme.apply(*field);
+            for (std::size_t row : {0u, 1u, 2u}) {
+                field->set_selected(row);
+                require(field->open(), "The themed dropdown did not open");
+                const auto box = field->popup().viewport_bounds();
+                const float top = box.y - 5;
+                require(box.x == 20 && box.width == 120 && box.height == 111 &&
+                        top == 93.f - 37 * row, "The opening row did not line up with the trigger");
+                const auto background = field->popup().tokens().background;
+                require(pixel(app, tree, 15, top + 1) == 0x543210 &&
+                        pixel(app, tree, 19, top + 6) == background &&
+                        pixel(app, tree, 144, top + 119) == 0x543210,
+                        "The popup frame lost its rounded corners");
+                require(pixel(app, tree, 20, 116) == background &&
+                        pixel(app, tree, 23, 116) == theme.tokens().accent &&
+                        pixel(app, tree, 136, 116) != background &&
+                        pixel(app, tree, 139, 116) == background &&
+                        pixel(app, tree, 21, 100) == background &&
+                        pixel(app, tree, 138, 132) == background,
+                        "The highlight or accent crowded the frame");
+                require(pixel(app, tree, 23, 116, 144) == theme.tokens().accent,
+                        "The selected row lost its accent at 150 percent");
+                Theme{Appearance{.dark = !dark}}.apply(*field);
+                require(!field->expanded() && field->selected() == row, "Restyling kept the old popup frame");
+                theme.apply(*field);
+            }
+        }
+    }
+}
+
 void popups(Application& app) {
+    dropdown_frame(app, std::make_shared<ui::Dropdown>(L"Theme", ui::Items::strings({L"Light", L"Dark", L"Custom"})));
     Theme theme{Appearance{}};
     auto field = std::make_shared<ui::Dropdown>(L"Color", ui::Items::strings({L"Blue", L"Green"}));
     field->set_selected(0);
@@ -269,7 +313,10 @@ void popups(Application& app) {
     ElementTree tree(std::make_shared<ui::PopupHost>(panel));
     tree.set_viewport({200, 160});
     tree.update_layout();
-    require(field->open() && pixel(app, tree, 5, 48) == theme.tokens().accent,
+    require(field->open(), "The hosted popup did not open");
+    const auto list = field->popup().viewport_bounds();
+    const float marker = list.x > 0 ? list.x + 3 : 5;
+    require(pixel(app, tree, marker, list.y + list.height / 4) == theme.tokens().accent,
             "The hosted popup did not draw the selected item");
     tree.key({VK_DOWN, true});
     tree.key({VK_ESCAPE, true});

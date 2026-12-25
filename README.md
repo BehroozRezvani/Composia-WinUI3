@@ -59,7 +59,8 @@ go out of scope. Use the application's UI thread for all calls.
 | Progress (extended SDK) | Bar by default or `theme.apply(*progress, fluent::ProgressStyle::ring)` in a square slot. An unknown value shows three stationary dots. |
 | TextBox | Rich Edit text, selection and caret with a focus underline |
 | ScrollView, List | Overlay scrollbar, selected rows, tree indents, checks, separators and shortcuts |
-| Dropdown, Menu | Trigger and popup list |
+| Dropdown | Trigger and framed list aligned to the opening selection with the extended picker API |
+| Menu | Trigger and popup list |
 | ContextMenu, AutoSuggest | Popup colors and rows, applied directly to the controller |
 
 Use `theme.apply_tree(*panel)` for one subtree or `theme.apply(*control)`
@@ -79,6 +80,16 @@ labels and larger Windows text sizes. TextBox resets its preferred size when
 the font or padding changes. Set any custom size after applying the theme.
 Row labels use the current model, so metadata queries such as `level` and
 `accelerator` should be cheap and leave the model unchanged.
+
+With `Picker::set_popup_presentation`, dropdowns open over the field when there is
+room. A 120 DIP field with three default rows opens a 130 × 121 DIP popup. The
+5 DIP frame surrounds the scroll area. Larger default rows and explicit
+`Items::height` values are preserved. The default limit accommodates six rows.
+Explicit height limits still apply. Restyling dismisses an open preview.
+Detached popups use the Windows frame and shadow and request system acrylic.
+Windows controls whether the material is visible. Hosted popups and contrast
+themes use solid backgrounds. Older SDKs keep their original dropdown placement
+and row sizes.
 
 ## Build and test
 
@@ -111,8 +122,8 @@ Variable Text when available. Rich Edit uses Segoe UI.
 
 This is an independent implementation. The tests cover selected pixels and
 interactions. They do not establish pixel parity with every Windows App SDK
-release. Focus rings fit inside Composia's clip. Popups use solid surfaces,
-state changes are immediate, and Rich Edit uses uniform padding. Acrylic,
+release. Focus rings fit inside Composia's clip. Menus, suggestions and hosted
+popups use solid surfaces. State changes are immediate and Rich Edit uses uniform padding.
 WinUI transition animations and additional XAML template parts such as the
 TextBox clear button are outside this implementation. Popup lists keep Composia's
 default scrollbar and separator renderers where the controller only exposes

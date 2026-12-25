@@ -32,7 +32,7 @@ target_compile_options(ComposiaWinUI3 PRIVATE /W4)
 target_include_directories(ComposiaWinUI3 PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
-target_link_libraries(ComposiaWinUI3 PUBLIC Composia::Controls PRIVATE dxguid)
+target_link_libraries(ComposiaWinUI3 PUBLIC Composia::Controls PRIVATE dxguid dwmapi)
 
 if(COMPOSIA_WINUI3_GALLERY)
     add_executable(winui3-gallery WIN32 gallery/main.cpp ${COMPOSIA_MANIFEST})
