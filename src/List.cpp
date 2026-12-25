@@ -1,4 +1,5 @@
 #include "Drawing.hpp"
+#include "Motion.hpp"
 #include "Rows.hpp"
 #include <algorithm>
 #include <array>
@@ -9,6 +10,8 @@ namespace detail {
 namespace {
 struct Row {
     Label label, shortcut;
+    controls::List::Index index;
+    Transition marker;
 };
 
 void chevron(Paint p, float x, float y, bool expanded, Brush ink) {
@@ -25,8 +28,21 @@ void chevron(Paint p, float x, float y, bool expanded, Brush ink) {
 
 // The list owns this callback. Look up optional metadata in its current model after set_items.
 // Bound the layout cache independently of the number of items in the model.
-controls::List::RowRenderer rows(const controls::List& list, const Theme& theme, bool framedDropdown) {
-    return [&list, framedDropdown, dark = theme.dark(), contrast = theme.high_contrast(), cache = std::array<Row, 32>{}]
+controls::List::RowRenderer rows(const controls::List& list, const Theme& theme, bool framedDropdown,
+                                 std::function<void()> repaint) {
+    // Controllers expose a read-only popup list. Damage the marker strip in its
+    // current parent, which may change each time the popup opens.
+    if (!repaint) {
+        repaint = [&list] {
+            if (auto* parent = list.parent()) {
+                auto strip = list.bounds();
+                strip.width = std::min(strip.width, 8.f);
+                parent->invalidate(strip);
+            }
+        };
+    }
+    return [&list, framedDropdown, dark = theme.dark(), contrast = theme.high_contrast(), cache = std::array<Row, 32>{},
+            motion = Motion{theme.animations()}, repaint = std::move(repaint)]
         (ScopedSurfaceDraw& draw, std::size_t i, std::wstring_view text, layout::Size size, State s, const StyleTokens& t) mutable {
         const Paint p{draw, t, s, dark, contrast};
         auto& row = cache[i % cache.size()];
@@ -40,11 +56,21 @@ controls::List::RowRenderer rows(const controls::List& list, const Theme& theme,
             const float alpha = tertiary ? (dark ? .042f : .024f) : (dark ? .061f : .037f);
             p.fill(r, t.radius, contrast ? p.brush(t.accent) : p.neutral(alpha));
         }
-        if (s.selected && !menu) {
-            const float h = std::clamp(r.height - 4, 0.f, s.pressed ? 10.f : 16.f);
+        if (!menu) {
+            if (row.index != i || !row.label.matches(text)) {
+                row.index = i;
+                row.marker = {};
+            }
+            auto frame = motion.frame();
+            const float target = s.selected ? std::clamp(r.height - 4, 0.f, s.pressed ? 10.f : 16.f) : 0;
+            const float h = row.marker.to(frame, target);
+            if (frame.moving) { motion.request(repaint); }
             const float x = r.x + (framedDropdown ? 1 : 0);
             const float top = framedDropdown ? std::round(y - h / 2) : y - h / 2;
-            p.fill({x, top, 3, h}, 1.5f, s.disabled ? p.text() : p.brush(contrast ? t.accentForeground : t.accent));
+            if (h > 0) {
+                const auto ink = s.disabled ? p.text() : p.brush(contrast && highlight ? t.accentForeground : t.accent);
+                p.fill({x, top, 3, h}, 1.5f, ink);
+            }
         }
         const auto ink = p.text(contrast && highlight);
         const auto& items = list.items();
@@ -104,7 +130,9 @@ void Theme::apply(controls::ScrollView& view) const {
 
 void Theme::apply(controls::List& list) const {
     apply(static_cast<controls::ScrollView&>(list));
-    list.set_row_renderer(detail::rows(list, *this));
+    list.set_row_renderer(detail::rows(list, *this, false, [&list] {
+        list.invalidate({0, 0, 8, list.bounds().height});
+    }));
     list.set_separator_renderer([dark = dark_, contrast = contrast_]
         (ScopedSurfaceDraw& draw, std::size_t, layout::Size size, const controls::StyleTokens& t) {
         const detail::Paint p{draw, t, {}, dark, contrast};

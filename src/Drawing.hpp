@@ -14,6 +14,7 @@ using layout::Rect;
 // Each renderer retains only the shaped text. Brushes belong to the current draw.
 class Label {
 public:
+    [[nodiscard]] bool matches(std::wstring_view text) const noexcept { return text_ == text; }
     [[nodiscard]] float width() const { return layout_ ? layout_->metrics().width : 0; }
     // A pressable shares one shaped label between measurement and painting.
     static std::shared_ptr<Label> attach(controls::Control&, float fontSize, float inset,

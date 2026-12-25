@@ -10,5 +10,6 @@ struct DropdownMetrics {
     static constexpr float inset = 1, label = 13;
     static constexpr float frameRadius(float rowRadius) { return rowRadius + 4; }
 };
-controls::List::RowRenderer rows(const controls::List&, const Theme&, bool framedDropdown = false);
+controls::List::RowRenderer rows(const controls::List&, const Theme&, bool framedDropdown = false,
+                                 std::function<void()> repaint = {});
 }

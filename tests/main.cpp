@@ -311,6 +311,7 @@ void rows(Application& app) {
     const Theme theme{Appearance{}};
     ui::Items items{.count = 10000, .label = [](std::size_t i) { return std::to_wstring(i); }};
     auto list = std::make_shared<ui::List>(L"Results", std::move(items));
+    list->set_scrollbar(false);
     theme.apply(*list);
     ElementTree tree(list);
     tree.set_viewport({200, 96});
@@ -321,9 +322,20 @@ void rows(Application& app) {
     const auto selected = pixel(app, tree, 120, 16);
     tree.pointer({PointerEvent::Kind::move, {60, 16}});
     require(pixel(app, tree, 120, 16) > selected, "Selected hover should use the lighter tertiary fill");
-    list->set_items(ui::Items::strings({L"One", L"Two"}));
     list->select(1);
-    require(pixel(app, tree, 5, 48) == theme.tokens().accent, "Selection stayed with the old items");
+    (void)tree.take_dirty_bounds();
+    require(pixel(app, tree, 5, 48) != theme.tokens().accent && list->selected() == 1,
+            "The next marker jumped or selection waited for motion");
+    next_frame(tree);
+    const auto deadline = GetTickCount64() + 3000;
+    while (pixel(app, tree, 5, 48) != theme.tokens().accent) {
+        require(GetTickCount64() < deadline, "The selection marker did not arrive");
+        next_frame(tree);
+    }
+    require(list->realized_count() < 10, "Animating selection realized offscreen rows");
+    list->set_items(ui::Items::strings({L"One", L"Two"}));
+    list->select(0);
+    require(pixel(app, tree, 5, 16) == theme.tokens().accent, "New rows inherited an old marker transition");
     // The default context menu width leaves room for this entire label and shortcut.
     auto entry = ui::Items::strings({L"Copy as path"});
     entry.checked = [](std::size_t) { return std::optional{true}; };
@@ -365,7 +377,7 @@ void dropdown_frame(Application& app, const std::shared_ptr<Field>& field) {
         tree.set_background(0x543210);
         tree.update_layout();
         for (bool dark : {false, true}) {
-            Theme theme{Appearance{.dark = dark, .accent = 0x734da0}};
+            Theme theme{Appearance{.dark = dark, .animations = false, .accent = 0x734da0}};
             theme.apply(*field);
             for (std::size_t row : {0u, 1u, 2u}) {
                 field->set_selected(row);
