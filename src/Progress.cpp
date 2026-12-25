@@ -1,4 +1,5 @@
 #include "Drawing.hpp"
+#include "Motion.hpp"
 
 #if __has_include(<composia/Progress.hpp>)
 #include <composia/Progress.hpp>
@@ -44,8 +45,9 @@ void ring(const detail::Paint& p, layout::Rect r, float fraction) {
 
 void Theme::apply(controls::Progress& progress, ProgressStyle style) const {
     progress.set_tokens(tokens_);
-    progress.set_renderer([style, dark = dark_, contrast = contrast_]
-        (ScopedSurfaceDraw& draw, const controls::Control& control, controls::State s, const controls::StyleTokens& t) {
+    progress.set_renderer([&progress, style, dark = dark_, contrast = contrast_,
+                           motion = detail::Motion{animations_}, displayed = detail::Transition{}]
+        (ScopedSurfaceDraw& draw, const controls::Control& control, controls::State s, const controls::StyleTokens& t) mutable {
         // Progress is read-only, including under the pointer.
         s.hovered = false;
         const detail::Paint p{draw, t, s, dark, contrast};
@@ -53,6 +55,7 @@ void Theme::apply(controls::Progress& progress, ProgressStyle style) const {
         const auto r = detail::bounds(bar);
         const auto value = bar.value();
         if (!value) {
+            displayed = {};
             // An unknown fraction has no endpoint. Use a static cue without an idle timer.
             const float d = std::min({4.f, r.width / 5, r.height});
             for (int i = -1; i <= 1; ++i) {
@@ -60,7 +63,11 @@ void Theme::apply(controls::Progress& progress, ProgressStyle style) const {
             }
             return;
         }
-        const float fraction = static_cast<float>((*value - bar.minimum()) / (bar.maximum() - bar.minimum()));
+        auto frame = motion.frame();
+        const float target = static_cast<float>((*value - bar.minimum()) / (bar.maximum() - bar.minimum()));
+        // Fresh values can arrive every frame. Avoid restarting a slow lead-in on each update.
+        const float fraction = displayed.to(frame, target, detail::normal, detail::Transition::Curve::decelerate);
+        if (frame.moving) { motion.request([&progress] { progress.invalidate(); }); }
         if (style == ProgressStyle::ring) { ring(p, r, fraction); return; }
         const float height = std::min(r.height, 4.f);
         p.fill({0, (r.height - 1) / 2, r.width, 1}, 0, p.brush(t.border));

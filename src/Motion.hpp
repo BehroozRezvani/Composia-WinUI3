@@ -24,15 +24,17 @@ float milliseconds(Time now, Time start);
 // point on the old curve, including when input reverses before the next paint.
 class Transition {
 public:
+    enum class Curve { standard, decelerate };
     Transition() = default;
     explicit Transition(float initial) : target_(initial), initialized_(true) {}
-    float to(Frame&, float target, int duration = fast);
+    float to(Frame&, float target, int duration = fast, Curve = Curve::standard);
 private:
     float sample(Time) const;
     Time start_{};
     float from_{}, target_{};
     int duration_{};
     bool initialized_{};
+    Curve curve_{};
 };
 
 // Each renderer owns its pending repaint. A frame must be requested again from

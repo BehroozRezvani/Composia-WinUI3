@@ -209,7 +209,21 @@ void choices(Application& app) {
             "Reduced motion left the radio indicator in transit");
 }
 
+void continuous_progress() {
+    using namespace winui3::detail;
+    for (int interval : {8, 16}) {
+        Transition progress;
+        float shown{};
+        for (int i = 0; i <= 100; ++i) {
+            Frame frame{Time{} + std::chrono::milliseconds{i * interval}, true};
+            shown = progress.to(frame, i / 100.f, normal, Transition::Curve::decelerate);
+        }
+        require(shown >= .95f && shown < 1, "A continuous stream of values left progress behind");
+    }
+}
+
 void ranges(Application& app) {
+    continuous_progress();
 #if __has_include(<composia/Progress.hpp>)
     auto progress = std::make_shared<ui::Progress>(L"Copy", 20, 80, 50);
     ElementTree display(progress);
@@ -218,10 +232,18 @@ void ranges(Application& app) {
     look.apply_tree(*progress);
     require(pixel(app, display, 25, 6) == 0x17495c && pixel(app, display, 75, 6) != 0x17495c,
             "Progress did not honor a nonzero minimum");
+    progress->set_value(80);
+    require(progress->value() == 80 && pixel(app, display, 75, 6) != 0x17495c,
+            "The progress animation delayed the value or skipped its start");
+    progress->set_value(50);
     display.set_viewport({40, 40});
     look.apply(*progress, winui3::ProgressStyle::ring);
     require(pixel(app, display, 38, 20) == 0x17495c && pixel(app, display, 2, 20) != 0x17495c,
             "Ring did not advance clockwise");
+    progress->set_value(80);
+    require(pixel(app, display, 2, 20) != 0x17495c, "The ring jumped to its new value");
+    Theme{Appearance{.animations = false, .accent = 0x17495c}}.apply(*progress, winui3::ProgressStyle::ring);
+    require(pixel(app, display, 2, 20) == 0x17495c, "Reduced motion did not finish the ring");
     progress->set_value(std::nullopt);
     require(pixel(app, display, 20, 20) == 0x17495c, "Busy progress has no cue");
 #endif

@@ -25,14 +25,16 @@ float ease(float progress, float x1, float x2) {
 
 float Transition::sample(Time now) const {
     if (!duration_) { return target_; }
-    return std::lerp(from_, target_, ease(milliseconds(now, start_) / duration_));
+    const float progress = milliseconds(now, start_) / duration_;
+    return std::lerp(from_, target_, curve_ == Curve::decelerate ? ease(progress, 0, 0) : ease(progress));
 }
 
-float Transition::to(Frame& frame, float target, int duration) {
+float Transition::to(Frame& frame, float target, int duration, Curve curve) {
     if (!initialized_ || !frame.enabled || duration <= 0) {
         *this = Transition{target};
     } else if (target != target_) {
         from_ = sample(frame.now);
+        curve_ = curve;
         target_ = target;
         start_ = frame.now;
         duration_ = from_ == target ? 0 : duration;
