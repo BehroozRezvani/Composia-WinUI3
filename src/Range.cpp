@@ -1,4 +1,5 @@
 #include "Drawing.hpp"
+#include "Motion.hpp"
 #include <composia/ElementAccessibility.hpp>
 #include <algorithm>
 
@@ -14,8 +15,9 @@ Rect along(bool vertical, float start, float center, float length, float thickne
 
 void Theme::apply(controls::Slider& slider) const {
     slider.set_tokens(tokens_);
-    slider.set_renderer([vertical = slider.axis() == layout::Axis::vertical, dark = dark_, contrast = contrast_]
-        (ScopedSurfaceDraw& draw, const controls::Control& c, State s, const StyleTokens& t) {
+    slider.set_renderer([&slider, vertical = slider.axis() == layout::Axis::vertical, dark = dark_, contrast = contrast_,
+                         motion = Motion{animations_}, inner = Transition{}]
+        (ScopedSurfaceDraw& draw, const controls::Control& c, State s, const StyleTokens& t) mutable {
         const Paint p{draw, t, s, dark, contrast};
         const auto r = bounds(c);
         const auto& range = std::get<ElementAccessibility::RangeValue>(c.accessibility()->value);
@@ -36,8 +38,10 @@ void Theme::apply(controls::Slider& slider) const {
         p.outline(thumb, radius, contrast ? p.text() : p.brush(0, .06f));
         // WinUI's state transforms scale the same 12 DIP ellipse about its center.
         const float scale = s.disabled ? 1.167f : s.pressed ? .71f : s.hovered ? 1.167f : .86f;
-        const float size = std::min(radius * 2, 12 * scale);
+        auto frame = motion.frame();
+        const float size = std::min(radius * 2, 12 * inner.to(frame, scale, s.pressed ? normal : fast));
         p.fill(along(vertical, at - size / 2, center, size, size), size / 2, p.accent());
+        if (frame.moving) { motion.request([&slider, thumb] { slider.invalidate(thumb); }); }
         p.focus(r);
     });
 }

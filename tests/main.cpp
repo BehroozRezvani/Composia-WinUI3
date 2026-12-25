@@ -237,8 +237,13 @@ void ranges(Application& app) {
         require((pixel(app, tree, vertical ? 21 : 155, vertical ? 50 : 16) >> 16) > 128,
                 "The resting thumb did not scale down inside the white disc");
         tree.pointer({PointerEvent::Kind::move, {10, 10}});
+        require((pixel(app, tree, vertical ? 21 : 155, vertical ? 50 : 16) >> 16) > 128,
+                "The slider thumb jumped to the hover size");
         require(pixel(app, tree, vertical ? 16 : 150, vertical ? 50 : 16) != theme.tokens().accent,
                 "The slider thumb ignored hover");
+        Theme{Appearance{.animations = false}}.apply(*slider);
+        require((pixel(app, tree, vertical ? 21 : 155, vertical ? 50 : 16) >> 16) < 128,
+                "The slider thumb did not expand without motion");
         auto splitter = std::make_shared<ui::Splitter>(L"Divider", 0, 200, 100, axis);
         theme.apply(*splitter);
         ElementTree panes(splitter);
