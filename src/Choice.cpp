@@ -89,8 +89,9 @@ void choice(controls::Control& control, const Theme& theme, Choice kind, std::ui
             const float width = size + extra;
             const float x = std::lerp(10 + extra / 2, 30 - extra / 2, travel);
             p.fill({x - width / 2, y - size / 2, width, size}, 7, ink);
-        } else if (kind == Choice::radio && s.selected) {
-            const float size = s.disabled ? 14 : s.pressed ? 10 : s.hovered ? 14 : 12;
+        } else {
+            const float target = !s.selected ? 0 : s.disabled ? 14 : s.pressed ? 10 : s.hovered ? 14 : 12;
+            const float size = height.to(frame, target, s.pressed ? fast : normal);
             p.fill({10 - size / 2, y - size / 2, size, size}, 7, ink);
         }
         if (frame.moving) {

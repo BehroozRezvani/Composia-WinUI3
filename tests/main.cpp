@@ -202,8 +202,11 @@ void choices(Application& app) {
     tree.focus(box.get());
     tree.key({VK_TAB, true});
     tree.key({VK_DOWN, true});
-    require(radios->selected() == 1 && pixel(app, tree, 10, 80) == theme.tokens().accentForeground,
-            "Radio indicator did not follow the keyboard");
+    require(radios->selected() == 1 && pixel(app, tree, 10, 80) == theme.tokens().accent,
+            "Radio selection was delayed or the dot skipped its first frame");
+    Theme{Appearance{.dark = true, .animations = false}}.apply(*radios);
+    require(pixel(app, tree, 10, 80) == theme.tokens().accentForeground,
+            "Reduced motion left the radio indicator in transit");
 }
 
 void ranges(Application& app) {
