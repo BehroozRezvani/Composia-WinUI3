@@ -246,6 +246,13 @@ void ranges(Application& app) {
     require(pixel(app, display, 2, 20) == 0x17495c, "Reduced motion did not finish the ring");
     progress->set_value(std::nullopt);
     require(pixel(app, display, 20, 20) == 0x17495c, "Busy progress has no cue");
+    look.apply(*progress);
+    display.set_viewport({100, 12});
+    (void)display.take_dirty_bounds();
+    require(pixel(app, display, 50, 6) == 0x17495c, "The busy bar did not start with a visible segment");
+    next_frame(display);
+    progress->set_value(20);
+    require(pixel(app, display, 50, 6) != 0x17495c, "Busy motion leaked into an empty bar");
 #endif
     const Theme theme{Appearance{}};
     for (auto axis : {layout::Axis::horizontal, layout::Axis::vertical}) {

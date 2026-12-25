@@ -9,6 +9,20 @@
 
 namespace composia::winui3 {
 namespace {
+void busy_bar(const detail::Paint& p, layout::Rect r, float elapsed) {
+    const float height = std::min(r.height, 4.f);
+    p.fill({0, (r.height - 1) / 2, r.width, 1}, 0, p.brush(p.t.border));
+    // WinUI's two segments travel for 1500 and 1250 ms within a two-second cycle.
+    const float time = std::fmod(elapsed + 750, 2000.f);
+    const auto segment = [&](float start, float duration, float width, float from, float to) {
+        const float progress = detail::ease((time - start) / duration, .4f, .6f);
+        const float x = std::lerp(from, to, progress) * width;
+        p.fill({x, (r.height - height) / 2, width, height}, height / 2, p.accent());
+    };
+    segment(0, 1500, .4f * r.width, -1, 3);
+    segment(750, 1250, .6f * r.width, -1.5f, 1.66f);
+}
+
 void ring(const detail::Paint& p, layout::Rect r, float fraction) {
     const float diameter = std::min(r.width, r.height);
     if (diameter <= 0) { return; }
@@ -46,7 +60,8 @@ void ring(const detail::Paint& p, layout::Rect r, float fraction) {
 void Theme::apply(controls::Progress& progress, ProgressStyle style) const {
     progress.set_tokens(tokens_);
     progress.set_renderer([&progress, style, dark = dark_, contrast = contrast_,
-                           motion = detail::Motion{animations_}, displayed = detail::Transition{}]
+                           motion = detail::Motion{animations_}, displayed = detail::Transition{},
+                           busyStart = std::optional<detail::Time>{}]
         (ScopedSurfaceDraw& draw, const controls::Control& control, controls::State s, const controls::StyleTokens& t) mutable {
         // Progress is read-only, including under the pointer.
         s.hovered = false;
@@ -54,16 +69,23 @@ void Theme::apply(controls::Progress& progress, ProgressStyle style) const {
         const auto& bar = static_cast<const controls::Progress&>(control);
         const auto r = detail::bounds(bar);
         const auto value = bar.value();
+        auto frame = motion.frame();
         if (!value) {
             displayed = {};
-            // An unknown fraction has no endpoint. Use a static cue without an idle timer.
+            if (frame.enabled && style == ProgressStyle::bar) {
+                if (!busyStart) { busyStart = frame.now; }
+                busy_bar(p, r, detail::milliseconds(frame.now, *busyStart));
+                motion.request([&progress] { progress.invalidate(); });
+                return;
+            }
+            // A stationary cue makes an unknown value distinct from zero.
             const float d = std::min({4.f, r.width / 5, r.height});
             for (int i = -1; i <= 1; ++i) {
                 p.fill({(r.width - d) / 2 + i * d * 2, (r.height - d) / 2, d, d}, d / 2, p.accent());
             }
             return;
         }
-        auto frame = motion.frame();
+        busyStart.reset();
         const float target = static_cast<float>((*value - bar.minimum()) / (bar.maximum() - bar.minimum()));
         // Fresh values can arrive every frame. Avoid restarting a slow lead-in on each update.
         const float fraction = displayed.to(frame, target, detail::normal, detail::Transition::Curve::decelerate);
