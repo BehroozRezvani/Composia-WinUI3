@@ -1,4 +1,6 @@
 #include "Drawing.hpp"
+#include "Motion.hpp"
+#include <cmath>
 
 namespace composia::winui3 {
 namespace {
@@ -42,7 +44,8 @@ Brush contrast_choice(const Paint& p, Choice kind, Rect box, float radius, std::
 void choice(controls::Control& control, const Theme& theme, Choice kind, std::uint32_t window) {
     const float left = kind == Choice::track ? 52 : 28;
     auto label = Label::attach(control, theme.tokens().fontSize, left);
-    control.set_renderer([kind, window, left, dark = theme.dark(), contrast = theme.high_contrast(), label]
+    control.set_renderer([&control, kind, window, left, dark = theme.dark(), contrast = theme.high_contrast(), label,
+                          motion = Motion{theme.animations()}, position = Transition{}, height = Transition{}, stretch = Transition{}]
         (ScopedSurfaceDraw& draw, const controls::Control& c, State s, const StyleTokens& t) mutable {
         const Paint p{draw, t, s, dark, contrast};
         const auto r = bounds(c);
@@ -65,16 +68,25 @@ void choice(controls::Control& control, const Theme& theme, Choice kind, std::ui
             auto stroke = s.disabled || (s.pressed && !track) ? p.neutral(dark ? .158f : .2169f) : p.brush(t.border);
             p.outline(box, radius, stroke);
         }
+        auto frame = motion.frame();
         if (kind == Choice::box && s.selected) {
             auto* dc = draw.context().get();
             dc->DrawLine({4.5f, y}, {8.5f, y + 4}, ink, 1.6f);
             dc->DrawLine({7.5f, y + 4}, {15.5f, y - 4}, ink, 1.6f);
-        } else if (track || (kind == Choice::radio && s.selected)) {
-            const float size = s.disabled ? (track ? 12 : 14) : s.pressed ? (track ? 14 : 10) : s.hovered ? 14 : 12;
-            const float width = track && s.pressed ? 17 : size;
-            const float inset = track && s.pressed ? 11.5f : 10.f;
-            const float x = track && s.selected ? 40 - inset : inset;
+        } else if (track) {
+            const bool pressed = s.pressed && !s.disabled;
+            const float travel = position.to(frame, s.selected ? 1.f : 0.f);
+            const float size = height.to(frame, pressed || (s.hovered && !s.disabled) ? 14.f : 12.f, faster);
+            const float extra = stretch.to(frame, pressed ? 3.f : 0.f, faster);
+            const float width = size + extra;
+            const float x = std::lerp(10 + extra / 2, 30 - extra / 2, travel);
             p.fill({x - width / 2, y - size / 2, width, size}, 7, ink);
+        } else if (kind == Choice::radio && s.selected) {
+            const float size = s.disabled ? 14 : s.pressed ? 10 : s.hovered ? 14 : 12;
+            p.fill({10 - size / 2, y - size / 2, size, size}, 7, ink);
+        }
+        if (frame.moving) {
+            motion.request([&control, left] { control.invalidate({0, 0, left, control.bounds().height}); });
         }
         label->paint(draw, c.name(), t.fontSize, {left, 0, r.width - left, r.height}, p.text());
         p.focus(r);

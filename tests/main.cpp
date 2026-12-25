@@ -135,6 +135,21 @@ void buttons(Application& app) {
     }
 }
 
+// Pump the desktop dispatcher until a renderer damages the tree. A missing tick
+// fails on the deadline, independent of the machine's frame rate.
+void next_frame(ElementTree& tree) {
+    const auto deadline = GetTickCount64() + 3000;
+    while (!tree.take_dirty_bounds()) {
+        require(GetTickCount64() < deadline, "An animation did not request another frame");
+        MsgWaitForMultipleObjectsEx(0, nullptr, 30, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        MSG message{};
+        while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+            TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+    }
+}
+
 void choices(Application& app) {
     Theme theme{Appearance{.dark = true}};
     auto box = std::make_shared<ui::Toggle>(L"Updates", true);
@@ -153,6 +168,19 @@ void choices(Application& app) {
     tree.key({VK_SPACE, true});
     tree.key({VK_SPACE, false});
     require(!box->checked(), "Switch did not toggle");
+    theme.apply(*box, winui3::ToggleStyle::toggleSwitch);
+    pixel(app, tree, 10, 16);
+    box->set_checked(true);
+    (void)tree.take_dirty_bounds();
+    require(pixel(app, tree, 10, 16) == theme.tokens().accentForeground,
+            "The knob jumped to the opposite end on the first frame");
+    next_frame(tree);
+    const auto deadline = GetTickCount64() + 3000;
+    while (pixel(app, tree, 30, 16) != theme.tokens().accentForeground) {
+        require(GetTickCount64() < deadline, "The switch never arrived");
+        next_frame(tree);
+    }
+    box->set_checked(false);
     const Theme contrast{Appearance{.highContrast = true,
         .colors = {.window = 0x222222, .buttonFace = 0, .buttonText = 0xffffff,
                    .highlight = 0x00ffff, .highlightText = 0x201020, .grayText = 0xb0b0b0}}};
