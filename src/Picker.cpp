@@ -4,6 +4,7 @@
 #include <composia/Picker.hpp>
 #include <dwmapi.h>
 #include <algorithm>
+#include <utility>
 
 namespace composia::winui3 {
 namespace {
@@ -56,14 +57,45 @@ struct HostedOpening {
     }
 };
 
+struct Opening : Reveal {
+    composition::InsetClip pending{nullptr};
+
+    void prepare(const composition::SpriteVisual& canvas) {
+        top = bottom = 0;
+        resetMarkers = true;
+        pending = canvas.Compositor().CreateInsetClip();
+        canvas.Clip(pending);
+    }
+
+    void start(const controls::List& list) {
+        // The first paint has the final measured rows and scroll offset. A retry
+        // after device loss must not restart the compositor's animation.
+        auto clip = std::exchange(pending, nullptr);
+        const auto hidden = opening_row(list);
+        const auto compositor = clip.Compositor();
+        const auto curve = compositor.CreateCubicBezierEasingFunction({.2f, 0}, {0, 1});
+        const auto animate = [&](const wchar_t* edge, float from) {
+            if (from <= 0) { return; }
+            const auto motion = compositor.CreateScalarKeyFrameAnimation();
+            motion.InsertKeyFrame(0, from);
+            motion.InsertKeyFrame(1, 0, curve);
+            motion.Duration(std::chrono::milliseconds{fast});
+            clip.StartAnimation(edge, motion);
+        };
+        animate(L"TopInset", hidden.top);
+        animate(L"BottomInset", hidden.bottom);
+    }
+};
+
 // Older SDKs expose just the list renderer. Keep their in-list margins.
 template<class Picker>
 void popup_look(Picker& picker, const Theme& theme, StyleTokens t, bool menu) {
     const bool dark = theme.dark(), contrast = theme.high_contrast();
     const bool framed = !menu && requires { typename Picker::PopupPresentation; };
-    const auto reveal = framed && theme.animations() ? std::make_shared<Reveal>() : nullptr;
-    picker.set_popup_renderer([framed, dark, contrast]
+    const auto reveal = framed && theme.animations() ? std::make_shared<Opening>() : nullptr;
+    picker.set_popup_renderer([framed, dark, contrast, reveal]
         (ScopedSurfaceDraw& draw, const controls::Control& list, State s, const StyleTokens& t) {
+        if (reveal && reveal->pending) { reveal->start(static_cast<const controls::List&>(list)); }
         if (framed || dynamic_cast<const controls::StyleScope*>(list.parent())) { return; }
         frame({draw, t, s, dark, contrast}, bounds(list));
     });
@@ -92,11 +124,22 @@ void popup_look(Picker& picker, const Theme& theme, StyleTokens t, bool menu) {
                 frame({draw, t, {}, dark, contrast}, r);
             },
             .prepareWindow = [t, contrast, reveal](auto& window) {
-                if (reveal) { *reveal = {}; }
+                const auto& canvas = window.composition_target().canvas();
+                if (reveal) { reveal->prepare(canvas); }
+                else { canvas.Clip(nullptr); }
                 // Let DWM draw the rounded edge and shadow once. Keep the opaque fallback
                 // on systems without a backdrop and in Windows contrast themes.
                 const auto backdrop = contrast ? Window::Backdrop::none : Window::Backdrop::acrylic;
-                if (window.set_backdrop(backdrop) && !contrast) { window.set_background(t.background, .75f); }
+                const bool acrylic = window.set_backdrop(backdrop) && !contrast;
+                if (acrylic) { window.set_background(t.background, .75f); }
+                // The canvas clip also clips its clear. Keep a solid fill behind
+                // the opening list on systems without a material behind it.
+                winrt::Windows::UI::Color underlay{};
+                if (!acrylic) {
+                    underlay = {255, static_cast<std::uint8_t>(t.background >> 16),
+                                static_cast<std::uint8_t>(t.background >> 8), static_cast<std::uint8_t>(t.background)};
+                }
+                window.composition_target().set_background(underlay);
                 const COLORREF border = RGB(t.border >> 16, t.border >> 8, t.border);
                 (void)DwmSetWindowAttribute(window.hwnd(), DWMWA_BORDER_COLOR, &border, sizeof(border));
             }

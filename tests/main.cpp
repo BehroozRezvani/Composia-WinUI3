@@ -14,6 +14,7 @@
 #endif
 #include <algorithm>
 #include <iostream>
+#include <string_view>
 
 using namespace composia;
 namespace ui = composia::controls;
@@ -532,6 +533,39 @@ void popups(Application& app) {
             "Suggestions do not share the popup palette");
 }
 
+template<class Field>
+void detached_dropdown(Application& app, const std::shared_ptr<Field>& field) {
+    if constexpr (requires { typename Field::PopupPresentation; }) {
+        auto panel = std::make_shared<Element>(ElementLayout{ElementLayout::Kind::canvas});
+        field->set_offset({20, 64});
+        field->set_preferred_size({120, 32});
+        field->set_selected(1);
+        panel->add(field);
+        ElementWindow window(app, L"Dropdown motion", 200, 200, panel);
+        window.show(SW_SHOWNORMAL);
+        UpdateWindow(window.hwnd());
+        require(window.focus_element(*field), "The trigger did not take focus");
+        for (int mode : {1, 0, 2, 1}) {
+            const bool enabled = mode != 0;
+            Theme{Appearance{.highContrast = mode == 2, .animations = enabled}}.apply(*field);
+            const auto before = GetTickCount64();
+            require(field->open(), "The detached dropdown did not open");
+            auto* popup = field->popup_window();
+            require(popup && popup->is_open(), "No popup window");
+            const auto& canvas = popup->composition_target().canvas();
+            require(static_cast<bool>(canvas.Clip()) == enabled, "The popup ignored the motion preference");
+            if (enabled && GetTickCount64() - before < 100) {
+                const auto clip = canvas.Clip();
+                require(clip.TryGetAnimationController(L"TopInset") && clip.TryGetAnimationController(L"BottomInset"),
+                        "The compositor did not animate both sides of the opening selection");
+            }
+            SendMessageW(window.hwnd(), WM_KEYDOWN, VK_DOWN, 0);
+            SendMessageW(window.hwnd(), WM_KEYDOWN, VK_ESCAPE, 0);
+            require(!field->expanded() && field->selected() == 1, "Escape during reveal committed a preview");
+        }
+    }
+}
+
 void whole_tree(Application& app) {
 #if __has_include(<composia/Text.hpp>)
     Text heading(L"Files", Text::Style{.wrap = true});
@@ -561,8 +595,14 @@ void whole_tree(Application& app) {
 }
 }
 
-int main(int argc, char**) try {
-    Application app{argc > 1};
+int main(int argc, char** argv) try {
+    const std::string_view mode = argc > 1 ? argv[1] : "";
+    Application app{mode == "--warp"};
+    if (mode == "--desktop") {
+        detached_dropdown(app, std::make_shared<ui::Dropdown>(L"Theme", ui::Items::strings({L"Light", L"Dark", L"Custom"})));
+        app.close();
+        return 0;
+    }
     motion();
     buttons(app);
     choices(app);
