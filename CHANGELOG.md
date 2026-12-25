@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reuse an existing Controls target or Composia 0.4 SDK and fetch Composia when needed.
 - Follow the Windows animation preference through `Theme::animations()`.
 - Animate switches, checkmarks, radio dots, slider thumbs, list selection,
   overlay scrollbars, dropdown chevrons and popup opening.

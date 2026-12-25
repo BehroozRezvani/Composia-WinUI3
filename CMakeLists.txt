@@ -9,7 +9,15 @@ if(PROJECT_IS_TOP_LEVEL AND NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 if(NOT TARGET Composia::Controls)
-    find_package(Composia 0.4 CONFIG REQUIRED COMPONENTS Controls)
+    include(cmake/Composia.cmake)
+endif()
+
+# A parent can supply Controls from either a subproject or an installed package.
+get_target_property(controls_dir Composia::Controls SOURCE_DIR)
+get_directory_property(controls_version DIRECTORY "${controls_dir}" DEFINITION Composia_VERSION)
+if(controls_version AND controls_version VERSION_LESS 0.4)
+    message(FATAL_ERROR "${PROJECT_NAME} requires Composia 0.4. "
+        "Update the app's Composia dependency (found ${controls_version}) or let the theme fetch it.")
 endif()
 
 include(GNUInstallDirs)
