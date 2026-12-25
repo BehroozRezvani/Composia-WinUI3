@@ -30,6 +30,7 @@ public:
     [[nodiscard]] const controls::StyleTokens& tokens() const noexcept { return tokens_; }
     [[nodiscard]] bool dark() const noexcept { return dark_; }
     [[nodiscard]] bool high_contrast() const noexcept { return contrast_; }
+    [[nodiscard]] bool animations() const noexcept { return animations_; }
 
     void apply(controls::Button&, ButtonStyle = ButtonStyle::standard) const;
     void apply(controls::Toggle&, ToggleStyle = ToggleStyle::checkBox) const;
@@ -56,7 +57,7 @@ public:
     void apply(ElementWindow&) const;
 private:
     controls::StyleTokens tokens_;
-    bool dark_, contrast_;
+    bool dark_, contrast_, animations_;
     std::uint32_t window_; // Contrast themes distinguish the window from a button face.
     std::uint32_t windowText_;
 };

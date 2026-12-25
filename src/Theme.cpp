@@ -20,7 +20,8 @@ std::uint32_t accent(const Appearance& a) {
 }
 }
 
-Theme::Theme(const Appearance& appearance) : dark_(appearance.dark), contrast_(appearance.highContrast) {
+Theme::Theme(const Appearance& appearance)
+    : dark_(appearance.dark), contrast_(appearance.highContrast), animations_(appearance.animations) {
     windowText_ = appearance.colors.windowText;
     auto a = appearance;
     if (!contrast_) { a.accent = accent(a); }

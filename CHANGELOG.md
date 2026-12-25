@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Follow the Windows animation preference through `Theme::animations()`.
+
 - Align dropdowns over the selected row and inset the highlight inside a rounded
   frame when Composia supports picker presentation. Request system acrylic for
   detached dropdowns outside contrast themes.

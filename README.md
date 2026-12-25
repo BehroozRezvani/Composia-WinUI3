@@ -46,6 +46,8 @@ The first call covers a whole window, including its background, title bar and
 tooltips. The next two calls are optional overrides. Keep the connection for
 as long as the window and referenced controls are alive. The theme itself can
 go out of scope. Use the application's UI thread for all calls.
+The theme follows `Appearance::animations`. Set it to `false` before constructing
+the theme for a still rendering, or reapply on an animation preference change.
 
 ## Control coverage
 

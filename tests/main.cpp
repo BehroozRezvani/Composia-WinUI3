@@ -1,4 +1,5 @@
 #include <composia/WinUI3.hpp>
+#include "../src/Motion.hpp"
 #include <composia/Application.hpp>
 #include <composia/TextLayout.hpp>
 #include <composia/ScopedSurfaceDraw.hpp>
@@ -59,6 +60,24 @@ std::uint32_t pixel(Application& app, ElementTree& tree, float x, float y, UINT 
     }
     THROW_IF_FAILED(copy->Unmap());
     return color;
+}
+
+void motion() {
+    using namespace winui3::detail;
+    using namespace std::chrono_literals;
+    require(!Theme{Appearance{.animations = false}}.animations(), "Ignored the system motion preference");
+    Transition t;
+    Frame first{Time{}, true};
+    require(t.to(first, 0) == 0 && !first.moving, "An initial state started an animation");
+    require(t.to(first, 1) == 0 && first.moving, "The first frame skipped the starting state");
+    Frame mid{first.now + 40ms, true};
+    const auto value = t.to(mid, 1);
+    require(value > 0 && value < 1 && t.to(mid, 0) == value, "Reversing changed the displayed value");
+    Frame end{mid.now + 167ms, true};
+    require(t.to(end, 0) == 0 && !end.moving, "The transition did not finish");
+    t.to(end, 1);
+    Frame reduced{end.now + 5ms, false};
+    require(t.to(reduced, 1) == 1 && !reduced.moving, "Disabling animations left a transition running");
 }
 
 void buttons(Application& app) {
@@ -364,6 +383,7 @@ void whole_tree(Application& app) {
 
 int main(int argc, char**) try {
     Application app{argc > 1};
+    motion();
     buttons(app);
     choices(app);
     ranges(app);

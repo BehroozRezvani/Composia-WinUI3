@@ -16,6 +16,7 @@ include(GNUInstallDirs)
 add_library(ComposiaWinUI3 STATIC
     src/Theme.cpp
     src/Drawing.cpp
+    src/Motion.cpp
     src/Button.cpp
     src/Choice.cpp
     src/Range.cpp
