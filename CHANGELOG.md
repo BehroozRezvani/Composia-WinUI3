@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 - 2026-12-25
 
 - Add a vcpkg overlay for `composia-winui3` and its Composia 0.4 dependency.
+- Require the installed 0.4 SDK for prebuilt themes. Build both libraries from source otherwise.
 - Reuse an existing Controls target or Composia 0.4 SDK and fetch Composia when needed.
 - Follow the Windows animation preference through `Theme::animations()`.
 - Animate switches, checkmarks, radio dots, slider thumbs, list selection,
