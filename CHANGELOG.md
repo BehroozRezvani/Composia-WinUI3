@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Begin menu labels at the edge until a row is checked.
+
 ## 0.1.0 - 2026-12-25
 
 - Add a vcpkg overlay for `composia-winui3` and its Composia 0.4 dependency.

@@ -14,6 +14,7 @@ struct Reveal {
     float top{}, bottom{}; // Hidden DIPs from each edge of a hosted list.
     bool resetMarkers{};
 };
+// Repaint damages a part of the list, in its own DIPs. Without one, that goes through the parent of the list.
 controls::List::RowRenderer rows(const controls::List&, const Theme&, bool framedDropdown = false,
-                                 std::function<void()> repaint = {}, std::shared_ptr<Reveal> = {});
+                                 std::function<void(layout::Rect)> repaint = {}, std::shared_ptr<Reveal> = {});
 }

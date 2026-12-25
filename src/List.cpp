@@ -24,28 +24,37 @@ void chevron(Paint p, float x, float y, bool expanded, Brush ink) {
         dc->DrawLine({x + 2, y}, {x - 2, y + 4}, ink, 1.3f);
     }
 }
+
+// Whether the rows make room for a check mark. A menu does so only while it shows one. Otherwise its labels
+// would stand further from the edge than its shortcuts.
+bool checks(const controls::Items& items, bool menu) {
+    if (!items.checked || !menu) { return static_cast<bool>(items.checked); }
+    for (std::size_t i = 0; i < items.count; ++i) {
+        if (!(items.separator && items.separator(i)) && items.checked(i).value_or(false)) { return true; }
+    }
+    return false;
+}
 }
 
 // The list owns this callback. Look up optional metadata in its current model after set_items.
 // Bound the layout cache independently of the number of items in the model.
 controls::List::RowRenderer rows(const controls::List& list, const Theme& theme, bool framedDropdown,
-                                 std::function<void()> repaint, std::shared_ptr<Reveal> reveal) {
+                                 std::function<void(layout::Rect)> repaint, std::shared_ptr<Reveal> reveal) {
     // Suggestion lists and older popup controllers can reopen with identical
     // labels and no opening notification. Never carry a marker across queries.
     const bool animate = theme.animations() && (framedDropdown || repaint);
-    // Controllers expose a read-only popup list. Damage the marker strip in its
-    // current parent, which may change each time the popup opens.
+    // Controllers expose a read-only popup list. Damage it in its current
+    // parent, which may change each time the popup opens.
     if (!repaint) {
-        repaint = [&list] {
+        repaint = [&list](layout::Rect part) {
             if (auto* parent = list.parent()) {
-                auto strip = list.bounds();
-                strip.width = std::min(strip.width, 8.f);
-                parent->invalidate(strip);
+                const auto place = list.bounds();
+                parent->invalidate({place.x + part.x, place.y + part.y, part.width, part.height});
             }
         };
     }
     return [&list, framedDropdown, dark = theme.dark(), contrast = theme.high_contrast(), cache = std::array<Row, 32>{},
-            motion = Motion{animate}, repaint = std::move(repaint), reveal = std::move(reveal)]
+            motion = Motion{animate}, repaint = std::move(repaint), reveal = std::move(reveal), column = std::optional<bool>{}]
         (ScopedSurfaceDraw& draw, std::size_t i, std::wstring_view text, layout::Size size, State s, const StyleTokens& t) mutable {
         if (reveal && reveal->resetMarkers) {
             for (auto& cached : cache) { cached.index.reset(); }
@@ -80,7 +89,12 @@ controls::List::RowRenderer rows(const controls::List& list, const Theme& theme,
             auto frame = motion.frame();
             const float target = s.selected ? std::clamp(r.height - 4, 0.f, s.pressed ? 10.f : 16.f) : 0;
             const float h = row.marker.to(frame, target);
-            if (frame.moving) { motion.request(repaint); }
+            if (frame.moving) {
+                motion.request([&list, repaint] {
+                    const auto place = list.bounds();
+                    repaint({0, 0, std::min(place.width, 8.f), place.height});
+                });
+            }
             const float x = r.x + (framedDropdown ? 1 : 0);
             const float top = framedDropdown ? std::round(y - h / 2) : y - h / 2;
             if (h > 0) {
@@ -99,7 +113,12 @@ controls::List::RowRenderer rows(const controls::List& list, const Theme& theme,
             }
             left += 20;
         }
-        if (items.checked) {
+        const bool marks = checks(items, menu);
+        // Only the row that was chosen is painted again. The others have to make or give up room as well.
+        if (std::exchange(column, marks).value_or(marks) != marks) {
+            repaint({0, 0, list.bounds().width, list.bounds().height});
+        }
+        if (marks) {
             if (s.checked) {
                 draw.context()->DrawLine({left, y}, {left + 4, y + 4}, ink, 1.5f);
                 draw.context()->DrawLine({left + 3, y + 4}, {left + 11, y - 4}, ink, 1.5f);
@@ -176,9 +195,7 @@ void Theme::apply(controls::ScrollView& view) const {
 
 void Theme::apply(controls::List& list) const {
     apply(static_cast<controls::ScrollView&>(list));
-    list.set_row_renderer(detail::rows(list, *this, false, [&list] {
-        list.invalidate({0, 0, 8, list.bounds().height});
-    }));
+    list.set_row_renderer(detail::rows(list, *this, false, [&list](layout::Rect part) { list.invalidate(part); }));
     list.set_separator_renderer([dark = dark_, contrast = contrast_]
         (ScopedSurfaceDraw& draw, std::size_t, layout::Size size, const controls::StyleTokens& t) {
         const detail::Paint p{draw, t, {}, dark, contrast};

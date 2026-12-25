@@ -434,6 +434,47 @@ void rows(Application& app) {
     menu->set_items(entry);
     require(lastLetter && pixel(app, popup, 110, 4, 96, 14, 24) == lastLetter,
             "Shortcut reserved unused space and truncated the label");
+    // The label begins as far from its edge as the shortcut ends from the other one.
+    entry.checked = [](std::size_t) { return std::optional{false}; };
+    menu->set_items(entry);
+    require(pixel(app, popup, 6, 4, 96, 10, 24) == pixel(app, popup, 5, 16) && pixel(app, popup, 16, 4, 96, 8, 24) == lastLetter &&
+            pixel(app, popup, 184, 4, 96, 10, 24) == pixel(app, popup, 5, 16) && pixel(app, popup, 170, 4, 96, 14, 24) > 0x808080,
+            "A menu without a check mark kept its column empty");
+
+    // Checking one row of a menu that stays open moves the labels of all, whether the menu is on its own or in a popup.
+    auto options = ui::Items::strings({L"Wrap", L"", L"Wrap"});
+    bool wrapped = false;
+    options.separator = [](std::size_t i) { return i == 1; };
+    options.checked = [&](std::size_t i) {
+        require(i != 1, "Asked a separator for its check");
+        return std::optional{i == 0 && wrapped};
+    };
+    options.staysOpen = [](std::size_t) { return true; };
+    for (const bool alone : {true, false}) {
+        const Theme night{Appearance{.dark = true}};
+        auto open = std::make_shared<ui::List>(L"Options", options, 32, 80, ui::ListRole::menu);
+        night.apply(*open);
+        std::shared_ptr<Element> root = open;
+        if (!alone) {
+            open->set_row_renderer(winui3::detail::rows(*open, night)); // As a popup, which only reads its list
+            root = std::make_shared<Element>();
+            root->add(open);
+        }
+        ElementTree window(root);
+        window.set_viewport({200, 80});
+        const auto last = [&] { return pixel(app, window, 16, 4 + 32 + ui::List::separatorHeight, 96, 8, 24); };
+        wrapped = false;
+        require(last() == lastLetter, "The last label does not begin at the edge");
+        for (const bool on : {true, false}) {
+            wrapped = on;
+            open->refresh(0);
+            (void)window.take_dirty_bounds();
+            require((last() < lastLetter) == on, "A label is not beside the column of the check marks");
+            const auto damage = window.take_dirty_bounds();
+            require(damage && damage->y + damage->height > 32 + ui::List::separatorHeight,
+                    "The other labels were not painted again");
+        }
+    }
 
     auto commands = ui::Items::strings({L"Copy as path", L"", L"Folder"});
     commands.checked = [](std::size_t i) { return std::optional<bool>{i == 0}; };
