@@ -151,6 +151,27 @@ void next_frame(ElementTree& tree) {
     }
 }
 
+void motion_lifetime() {
+    using winui3::detail::Motion;
+    auto target = std::make_shared<Element>();
+    ElementTree tree(target);
+    tree.set_viewport({50, 50});
+    (void)tree.take_dirty_bounds();
+    bool stale{};
+    for (int i = 0; i < 100; ++i) {
+        Motion abandoned{true};
+        abandoned.request([&] { stale = true; }, 1);
+    }
+    Motion reduced{false};
+    reduced.request([&] { stale = true; }, 1);
+    Motion live{true};
+    int paints{};
+    live.request([&] { stale = true; }, 500);
+    live.request([&] { ++paints; target->invalidate(); });
+    next_frame(tree);
+    require(!stale && paints == 1, "A cancelled or superseded repaint ran");
+}
+
 void choices(Application& app) {
     Theme theme{Appearance{.dark = true}};
     auto box = std::make_shared<ui::Toggle>(L"Updates", true);
@@ -604,6 +625,7 @@ int main(int argc, char** argv) try {
         return 0;
     }
     motion();
+    motion_lifetime();
     buttons(app);
     choices(app);
     ranges(app);

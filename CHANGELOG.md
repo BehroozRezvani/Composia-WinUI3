@@ -3,6 +3,10 @@
 ## Unreleased
 
 - Follow the Windows animation preference through `Theme::animations()`.
+- Animate switches, checkmarks, radio dots, slider thumbs, list selection,
+  overlay scrollbars, dropdown chevrons and popup opening.
+- Animate changes to determinate progress, sweep busy bars and rotate busy
+  rings. Try both states with the gallery's Busy checkbox.
 
 - Align dropdowns over the selected row and inset the highlight inside a rounded
   frame when Composia supports picker presentation. Request system acrylic for

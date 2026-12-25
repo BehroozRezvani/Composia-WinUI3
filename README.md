@@ -115,7 +115,31 @@ The gallery, tests and install rules default to off when embedded. The
 [consumer test](tests/consumer/CMakeLists.txt) exercises the installed package
 or, with `-DWINUI3_SOURCE=<path>`, the subproject. Run the drawing tests in a
 Windows desktop session. They read pixels from Composition surfaces with
-the default device and WARP.
+the default device and WARP. In an isolated desktop session, run
+`winui3-tests.exe --desktop` to exercise a detached dropdown during opening,
+keyboard cancellation and changes to the motion preference. Configure with
+`-DCOMPOSIA_WINUI3_DESKTOP_TESTS=ON` to include this in CTest on an isolated desktop.
+
+## Motion
+
+Switches slide and stretch, checkmarks draw in two strokes, and radio dots
+and slider thumbs change size. Selection markers grow, shrink and compress
+on press. Overlay scrollbars widen at the pointer and fade after use.
+Progress indicators ease to a new value. With motion disabled, controls show
+the destination immediately and scrollbars stay visible.
+
+Dropdowns with the extended picker API reveal their contents from the initial
+selection. The detached popup uses a Windows Composition clip. A hosted popup
+reveals the theme's rows on its shared surface. Custom row children, separators
+and scrollbars in a hosted popup appear immediately. Dismissal releases focus
+and hides the popup immediately.
+
+Control values, hit testing and automation remain synchronous. Direct2D renderers
+sample elapsed time and request another repaint on the UI dispatcher only while
+moving. A control outside the paint clip stops requesting frames. The default
+durations follow [Windows motion timing](https://learn.microsoft.com/windows/apps/design/motion/timing-and-easing).
+Snapshots capture the current frame. For a snapshot of the final appearance
+immediately after a state change, apply a theme with animations disabled.
 
 ## Fidelity and scope
 
@@ -127,9 +151,9 @@ Variable Text when available. Rich Edit uses Segoe UI.
 This is an independent implementation. The tests cover selected pixels and
 interactions. They do not establish pixel parity with every Windows App SDK
 release. Focus rings fit inside Composia's clip. Menus, suggestions and hosted
-popups use solid surfaces. State changes are immediate and Rich Edit uses uniform padding.
-WinUI transition animations and additional XAML template parts such as the
-TextBox clear button are outside this implementation. Popup lists keep Composia's
+popups use solid surfaces. Rich Edit uses uniform padding. Page transitions and
+additional XAML template parts such as the TextBox clear button are outside this
+implementation. Popup lists keep Composia's
 default scrollbar and separator renderers where the controller only exposes
 row and background styling.
 
