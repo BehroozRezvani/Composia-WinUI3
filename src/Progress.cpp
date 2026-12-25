@@ -23,7 +23,7 @@ void busy_bar(const detail::Paint& p, layout::Rect r, float elapsed) {
     segment(750, 1250, .6f * r.width, -1.5f, 1.66f);
 }
 
-void ring(const detail::Paint& p, layout::Rect r, float fraction) {
+void ring(const detail::Paint& p, layout::Rect r, float fraction, float turns = 0) {
     const float diameter = std::min(r.width, r.height);
     if (diameter <= 0) { return; }
     const float stroke = std::min(4.f, diameter / 8);
@@ -37,9 +37,11 @@ void ring(const detail::Paint& p, layout::Rect r, float fraction) {
         dc->DrawEllipse(circle, p.accent(), stroke);
         return;
     }
-    const float angle = 2 * std::numbers::pi_v<float> * fraction;
-    const D2D1_POINT_2F start{center.x, center.y - radius};
-    const D2D1_POINT_2F end{center.x + std::sin(angle) * radius, center.y - std::cos(angle) * radius};
+    const auto point = [&](float offset) {
+        const float angle = 2 * std::numbers::pi_v<float> * offset;
+        return D2D1_POINT_2F{center.x + std::sin(angle) * radius, center.y - std::cos(angle) * radius};
+    };
+    const auto start = point(turns), end = point(turns + fraction);
     wil::com_ptr<ID2D1Factory> factory;
     dc->GetFactory(factory.put());
     wil::com_ptr<ID2D1PathGeometry> arc;
@@ -72,9 +74,17 @@ void Theme::apply(controls::Progress& progress, ProgressStyle style) const {
         auto frame = motion.frame();
         if (!value) {
             displayed = {};
-            if (frame.enabled && style == ProgressStyle::bar) {
+            if (frame.enabled) {
                 if (!busyStart) { busyStart = frame.now; }
-                busy_bar(p, r, detail::milliseconds(frame.now, *busyStart));
+                const float elapsed = detail::milliseconds(frame.now, *busyStart);
+                if (style == ProgressStyle::ring) {
+                    // Both ends travel clockwise as the arc lengthens and shortens.
+                    const float phase = std::fmod(elapsed, 2000.f) / 2000;
+                    const float length = .4f - .28f * std::cos(2 * std::numbers::pi_v<float> * phase);
+                    ring(p, r, length, 2 * phase);
+                } else {
+                    busy_bar(p, r, elapsed);
+                }
                 motion.request([&progress] { progress.invalidate(); });
                 return;
             }

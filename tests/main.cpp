@@ -246,6 +246,11 @@ void ranges(Application& app) {
     require(pixel(app, display, 2, 20) == 0x17495c, "Reduced motion did not finish the ring");
     progress->set_value(std::nullopt);
     require(pixel(app, display, 20, 20) == 0x17495c, "Busy progress has no cue");
+    look.apply(*progress, winui3::ProgressStyle::ring);
+    (void)display.take_dirty_bounds();
+    require(pixel(app, display, 20, 2) == 0x17495c, "The rotating ring did not start at twelve o'clock");
+    next_frame(display);
+    require(pixel(app, display, 20, 20) != 0x17495c, "Busy ring drew the stationary cue");
     look.apply(*progress);
     display.set_viewport({100, 12});
     (void)display.take_dirty_bounds();
