@@ -34,7 +34,7 @@ int gallery(Application& app, int show, bool smoke) {
     };
     auto mode = std::make_shared<ui::Dropdown>(L"Theme", ui::Items::strings({L"System", L"Light", L"Dark"}));
     mode->set_selected(0);
-    mode->set_preferred_size({138, 32});
+    mode->set_preferred_size({120, 32});
     mode->set_flex_shrink(false);
     section(L"Control gallery", mode);
 
