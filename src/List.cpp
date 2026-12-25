@@ -116,15 +116,45 @@ void Theme::apply(controls::ScrollView& view) const {
             detail::Paint{draw, t, s, dark, contrast}.focus(detail::bounds(c));
         });
     }
-    view.set_scrollbar_renderer([dark = dark_, contrast = contrast_]
+    view.set_scrollbar_renderer([&owner = view, dark = dark_, contrast = contrast_,
+                                 motion = detail::Motion{animations_ && !contrast_},
+                                 width = detail::Transition{}, opacity = detail::Transition{},
+                                 offset = std::optional<double>{}, wasActive = false, lastActive = detail::Time{}]
         (ScopedSurfaceDraw& draw, const controls::ScrollView& view, const controls::ScrollView::Scrollbar& bar,
-         const controls::StyleTokens& t) {
+         const controls::StyleTokens& t) mutable {
         const detail::Paint p{draw, t, view.state(), dark, contrast};
-        const float radius = std::min(bar.thumb.width, bar.thumb.height) / 2;
-        if (bar.hovered || bar.dragging) {
-            p.fill(bar.track, radius, contrast ? p.brush(t.background) : p.neutral(.04f));
+        auto frame = motion.frame();
+        const bool wide = bar.hovered || bar.dragging;
+        const bool vertical = bar.track.height > bar.track.width;
+        const bool active = wide || view.hovered();
+        // Start the hold when the pointer leaves, even after a long idle hover.
+        if (wasActive || (offset && *offset != view.scroll_offset())) { lastActive = frame.now; }
+        wasActive = active;
+        offset = view.scroll_offset();
+        const float hold = 900 - detail::milliseconds(frame.now, lastActive);
+        const float alpha = opacity.to(frame, active || hold > 0 || !frame.enabled ? 1.f : 0.f);
+        const float expand = width.to(frame, wide ? 1.f : 0.f);
+        const float thickness = 2 + 4 * expand;
+        const auto resize = [&](layout::Rect r) {
+            // Grow toward the content and leave the pointer target to ScrollView.
+            if (vertical) { r.x += r.width - thickness; r.width = thickness; }
+            else { r.y += r.height - thickness; r.height = thickness; }
+            return r;
+        };
+        if (frame.moving || (frame.enabled && !active && hold > 0)) {
+            motion.request([&owner, vertical] {
+                const auto b = owner.bounds();
+                owner.invalidate(vertical ? layout::Rect{b.width - 9, 0, 9, b.height}
+                                          : layout::Rect{0, b.height - 9, b.width, 9});
+            }, frame.moving ? 16 : static_cast<int>(std::ceil(hold)));
         }
-        p.fill(bar.thumb, radius, contrast || p.state.disabled ? p.text() : p.neutral(bar.dragging ? .8f : .55f));
+        if (alpha <= 0) { return; }
+        if (expand > 0) {
+            p.fill(resize(bar.track), thickness / 2, contrast ? p.brush(t.background) : p.neutral(.04f * alpha * expand));
+        }
+        const auto ink = contrast ? p.text() : p.state.disabled ? p.brush(t.disabled, alpha)
+                                                              : p.neutral((bar.dragging ? .8f : .55f) * alpha);
+        p.fill(resize(bar.thumb), thickness / 2, ink);
     });
 }
 

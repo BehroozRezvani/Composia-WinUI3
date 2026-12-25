@@ -307,6 +307,64 @@ void editing(Application& app) {
             "Disabled Rich Edit glyphs did not use GrayText on the control face");
 }
 
+void scrollbars(Application& app) {
+    const auto pump = [](int delay) {
+        auto clock = std::make_shared<Element>();
+        ElementTree signals(clock);
+        signals.set_viewport({1, 1});
+        (void)signals.take_dirty_bounds();
+        winui3::detail::Motion wake{true};
+        wake.request([&] { clock->invalidate(); }, delay);
+        next_frame(signals);
+    };
+    for (auto axis : {layout::Axis::vertical, layout::Axis::horizontal}) {
+        const bool vertical = axis == layout::Axis::vertical;
+        auto view = std::make_shared<ui::ScrollView>(L"Files", axis, 100);
+        auto content = std::make_shared<Element>();
+        content->set_preferred_size({400, 400});
+        view->set_content(content);
+        Theme{Appearance{}}.apply(*view);
+        ElementTree tree(view);
+        tree.set_background(0xffffff);
+        tree.set_viewport({100, 100});
+        auto thumb = [&](float across) { return pixel(app, tree, vertical ? across : 10, vertical ? 10 : across); };
+        require(thumb(97) == 0xffffff, "An idle scrollbar stayed visible");
+        tree.pointer({PointerEvent::Kind::move, vertical ? layout::Point{96, 10} : layout::Point{10, 96}});
+        (void)tree.take_dirty_bounds();
+        require(thumb(94) == 0xffffff, "The scrollbar expanded in a single frame");
+        const auto deadline = GetTickCount64() + 3000;
+        do {
+            next_frame(tree);
+            require(GetTickCount64() < deadline, "Scrollbar did not expand");
+        } while (thumb(94) == 0xffffff);
+        if (vertical) {
+            // Hold the pointer still longer than the hide delay, without any paints.
+            Theme{Appearance{}}.apply(*view);
+            require(thumb(97) != 0xffffff, "The hovered scrollbar disappeared");
+            pump(950);
+            tree.pointer_leave();
+            thumb(97);
+            pump(250);
+            require(thumb(97) != 0xffffff, "The fade started before the hold after leaving");
+            const auto limit = GetTickCount64() + 3000;
+            do {
+                next_frame(tree);
+                require(GetTickCount64() < limit, "The idle scrollbar did not fade");
+            } while (thumb(97) != 0xffffff);
+            // An eight-bit pixel can round to white before the curve reaches zero.
+            // Finish the transition, then verify a settled paint asks for no more frames.
+            pump(winui3::detail::fast);
+            require(thumb(97) == 0xffffff, "The scrollbar returned without input");
+            (void)tree.take_dirty_bounds();
+            pump(64);
+            require(!tree.take_dirty_bounds(), "An idle scrollbar kept scheduling repaint");
+        }
+        tree.pointer_leave();
+        Theme{Appearance{.animations = false}}.apply(*view);
+        require(thumb(94) == 0xffffff && thumb(97) != 0xffffff, "Reduced motion hid the thin scrollbar");
+    }
+}
+
 void rows(Application& app) {
     const Theme theme{Appearance{}};
     ui::Items items{.count = 10000, .label = [](std::size_t i) { return std::to_wstring(i); }};
@@ -477,6 +535,7 @@ int main(int argc, char**) try {
     choices(app);
     ranges(app);
     editing(app);
+    scrollbars(app);
     rows(app);
     popups(app);
     whole_tree(app);
