@@ -162,6 +162,13 @@ void choices(Application& app) {
     theme.apply(*box);
     theme.apply(*radios);
     require(pixel(app, tree, 4, 11) == theme.tokens().accent, "Missing check box fill");
+    box->set_checked(false);
+    theme.apply(*box);
+    pixel(app, tree, 8, 19);
+    box->set_checked(true);
+    require(pixel(app, tree, 8, 19) == theme.tokens().accent, "The checkmark appeared all at once");
+    Theme{Appearance{.dark = true, .animations = false}}.apply(*box);
+    require(pixel(app, tree, 8, 19) != theme.tokens().accent, "The final checkmark is missing");
     theme.apply(*box, winui3::ToggleStyle::toggleSwitch);
     require(pixel(app, tree, 30, 16) == theme.tokens().accentForeground, "Switch knob is on the wrong side");
     tree.focus(box.get());
@@ -181,7 +188,7 @@ void choices(Application& app) {
         next_frame(tree);
     }
     box->set_checked(false);
-    const Theme contrast{Appearance{.highContrast = true,
+    const Theme contrast{Appearance{.highContrast = true, .animations = false,
         .colors = {.window = 0x222222, .buttonFace = 0, .buttonText = 0xffffff,
                    .highlight = 0x00ffff, .highlightText = 0x201020, .grayText = 0xb0b0b0}}};
     contrast.apply(*box);

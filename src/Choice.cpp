@@ -1,5 +1,6 @@
 #include "Drawing.hpp"
 #include "Motion.hpp"
+#include <algorithm>
 #include <cmath>
 
 namespace composia::winui3 {
@@ -69,10 +70,17 @@ void choice(controls::Control& control, const Theme& theme, Choice kind, std::ui
             p.outline(box, radius, stroke);
         }
         auto frame = motion.frame();
-        if (kind == Choice::box && s.selected) {
+        if (kind == Choice::box) {
+            // Trace the short leg first, then continue up the longer leg.
+            const float distance = 12 * position.to(frame, s.selected ? 1.f : 0.f);
             auto* dc = draw.context().get();
-            dc->DrawLine({4.5f, y}, {8.5f, y + 4}, ink, 1.6f);
-            dc->DrawLine({7.5f, y + 4}, {15.5f, y - 4}, ink, 1.6f);
+            if (distance > 0) {
+                const float step = std::min(distance, 4.f);
+                dc->DrawLine({4.5f, y}, {4.5f + step, y + step}, ink, 1.6f);
+            }
+            if (distance > 4) {
+                dc->DrawLine({7.5f, y + 4}, {7.5f + distance - 4, y + 8 - distance}, ink, 1.6f);
+            }
         } else if (track) {
             const bool pressed = s.pressed && !s.disabled;
             const float travel = position.to(frame, s.selected ? 1.f : 0.f);
