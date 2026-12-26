@@ -87,21 +87,41 @@ struct Opening : Reveal {
     }
 };
 
+// Older SDKs have no space around the rows of a menu or of suggestions.
+template<class Popup>
+void pad_popup(Popup& popup) {
+    if constexpr (requires { popup.set_vertical_padding(RowMetrics::popupPadding); }) {
+        popup.set_vertical_padding(RowMetrics::popupPadding);
+    }
+}
+
 // Older SDKs expose just the list renderer. Keep their in-list margins.
 template<class Picker>
 void popup_look(Picker& picker, const Theme& theme, StyleTokens t, bool menu) {
+    constexpr bool pads = requires(typename Picker::PopupPresentation p) { p.verticalPadding; };
     const bool dark = theme.dark(), contrast = theme.high_contrast();
     const bool framed = !menu && requires { typename Picker::PopupPresentation; };
+    const bool hosted = framed || pads; // The popup draws the frame, outside the list.
     const auto reveal = framed && theme.animations() ? std::make_shared<Opening>() : nullptr;
-    picker.set_popup_renderer([framed, dark, contrast, reveal]
+    picker.set_popup_renderer([hosted, dark, contrast, reveal]
         (ScopedSurfaceDraw& draw, const controls::Control& list, State s, const StyleTokens& t) {
         if (reveal && reveal->pending) { reveal->start(static_cast<const controls::List&>(list)); }
-        if (framed || dynamic_cast<const controls::StyleScope*>(list.parent())) { return; }
+        if (hosted || dynamic_cast<const controls::StyleScope*>(list.parent())) { return; }
         frame({draw, t, s, dark, contrast}, bounds(list));
     });
     picker.set_row_renderer(rows(picker.popup(), theme, framed, {}, reveal));
     if constexpr (requires { typename Picker::PopupPresentation; }) {
-        if (menu) { return; }
+        if (menu) {
+            if constexpr (pads) {
+                picker.set_popup_presentation({
+                    .paintHost = [dark, contrast, &list = picker.popup()](ScopedSurfaceDraw& draw, layout::Size size) {
+                        frame({draw, list.tokens(), {}, dark, contrast}, {0, 0, size.width, size.height});
+                    },
+                    .verticalPadding = RowMetrics::popupPadding
+                });
+            }
+            return;
+        }
         // Only the frame uses the window edge color. List separators keep their own stroke.
         if (!contrast) { t.border = dark ? 0x1b1b1b : 0xeaeaea; }
         picker.set_popup_presentation({
@@ -187,11 +207,13 @@ void Theme::apply(controls::Picker& picker) const {
 void Theme::apply(controls::ContextMenu& menu) const {
     menu.set_tokens(popup_tokens(*this));
     menu.set_row_renderer(rows(menu.list(), *this));
+    pad_popup(menu);
 }
 
 void Theme::apply(controls::AutoSuggest& suggestions) const {
     suggestions.set_tokens(popup_tokens(*this));
     suggestions.set_row_renderer(rows(suggestions.popup(), *this));
+    pad_popup(suggestions);
 }
 
 } // namespace composia::winui3

@@ -601,6 +601,90 @@ void popups(Application& app) {
             "Suggestions do not share the popup palette");
 }
 
+// A highlight in the first or the last row is as far from the edges of its popup on all sides.
+void even_edges(Application& app, ElementTree& tree, layout::Rect popup, std::uint32_t background) {
+    const float middle = popup.x + popup.width / 2, right = popup.x + popup.width;
+    for (const bool last : {false, true}) {
+        const float edge = last ? popup.y + popup.height : popup.y, in = last ? -1.f : 1.f;
+        tree.pointer({PointerEvent::Kind::move, {middle, edge + 16 * in}});
+        const auto shows = [&](float x, float y) { return pixel(app, tree, x, y) != background; };
+        require(!shows(middle, edge + 3.5f * in) && shows(middle, edge + 4.5f * in), "A menu crowds its first or last row");
+        require(!shows(popup.x + 3.5f, edge + 16 * in) && shows(popup.x + 4.5f, edge + 16 * in) &&
+                !shows(right - 3.5f, edge + 16 * in) && shows(right - 4.5f, edge + 16 * in), "A menu crowds the sides of a row");
+    }
+}
+
+template<class Menu>
+void hosted_menu(Application& app, const std::shared_ptr<Menu>& menu) {
+    if constexpr (requires(typename Menu::PopupPresentation p) { p.verticalPadding; }) {
+        menu->set_preferred_size({160, 32});
+        auto panel = std::make_shared<Element>(ElementLayout{ElementLayout::Kind::stack, layout::Axis::vertical});
+        panel->add(menu);
+        ElementTree tree(std::make_shared<ui::PopupHost>(panel));
+        tree.set_viewport({200, 200});
+        tree.set_background(0x543210);
+        tree.update_layout();
+        for (const bool dark : {false, true}) {
+            Theme{Appearance{.dark = dark, .animations = false}}.apply(*menu);
+            require(menu->open(), "The menu did not open");
+            auto box = menu->popup().viewport_bounds();
+            require(box.y == 34 && box.width == menu->bounds().width && box.height == 96, "The menu lost its place or its width");
+            box.y -= 2;
+            box.height += 4;
+            require(pixel(app, tree, box.x, box.y) == 0x543210 && pixel(app, tree, box.x + 80, box.y + 1.5f) == menu->popup().tokens().background,
+                    "The menu lost its frame");
+            even_edges(app, tree, box, menu->popup().tokens().background);
+            menu->set_popup_tokens(ui::StyleTokens{.background = 0x204060});
+            require(pixel(app, tree, box.x + 80, box.y + 1.5f) == 0x204060 && pixel(app, tree, box.x + 80, box.y + 3) == 0x204060,
+                    "The frame of a menu kept other colors than its rows");
+            Theme{Appearance{.dark = !dark, .animations = false}}.apply(*menu);
+            require(!menu->expanded(), "Restyling kept a menu with its old frame");
+        }
+    }
+}
+
+// The same in windows of their own, and for suggestions.
+template<class Menu>
+void detached_menus(Application& app, const std::shared_ptr<Menu>& menu) {
+    if constexpr (requires(typename Menu::PopupPresentation p) { p.verticalPadding; }) {
+        const Theme theme{Appearance{.dark = true, .animations = false}};
+        auto root = std::make_shared<Element>(ElementLayout{ElementLayout::Kind::stack});
+        auto editor = std::make_shared<TextBox>(TextBox::Options{.name = L"City"});
+        menu->set_preferred_size({160, 32});
+        root->add(menu);
+        root->add(editor);
+        ElementWindow window(app, L"Menus", 240, 200, root);
+        window.show(SW_SHOWNORMAL);
+        const auto check = [&](PopupWindow& popup, const ui::List& list) {
+            const auto size = popup.composition_target().logical_size();
+            even_edges(app, popup.elements(), {0, 0, size.x, size.y}, list.tokens().background);
+        };
+        theme.apply(*menu);
+        require(window.focus_element(*menu) && menu->open(), "The menu did not open");
+        check(*menu->popup_window(), menu->popup());
+        menu->close();
+        ui::ContextMenu commands(L"Commands", ui::Items::strings({L"Cut", L"Copy", L"Paste"}), 34);
+        theme.apply(commands);
+        require(commands.show(window, {10, 10}), "The context menu did not open");
+        check(*commands.popup_window(), commands.list());
+        commands.close();
+        std::optional<ui::AutoSuggest::Reply> answer;
+        ui::AutoSuggest suggestions(window, editor, [&](std::wstring, ui::AutoSuggest::Reply reply) { answer = std::move(reply); });
+        theme.apply(suggestions);
+        require(window.focus_element(*editor), "The editor did not take focus");
+        editor->replace_selection(L"L");
+        for (const auto end = GetTickCount64() + 5000; !answer && GetTickCount64() < end;) {
+            MSG message;
+            while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) { DispatchMessageW(&message); }
+            Sleep(1);
+        }
+        require(answer.has_value(), "An edit did not ask for suggestions");
+        (*answer)({L"London", L"Lodz", L"Lyon"});
+        require(suggestions.expanded(), "The suggestions did not open");
+        check(*suggestions.popup_window(), suggestions.popup());
+    }
+}
+
 template<class Field>
 void detached_dropdown(Application& app, const std::shared_ptr<Field>& field) {
     if constexpr (requires { typename Field::PopupPresentation; }) {
@@ -668,12 +752,14 @@ int main(int argc, char** argv) try {
     Application app{mode == "--warp"};
     if (mode == "--desktop") {
         detached_dropdown(app, std::make_shared<ui::Dropdown>(L"Theme", ui::Items::strings({L"Light", L"Dark", L"Custom"})));
+        detached_menus(app, std::make_shared<ui::Menu>(L"Insert", ui::Items::strings({L"Table", L"Picture", L"Link"})));
         app.close();
         return 0;
     }
     motion();
     motion_lifetime();
     buttons(app);
+    hosted_menu(app, std::make_shared<ui::Menu>(L"Insert", ui::Items::strings({L"Table", L"Picture", L"Link"})));
     choices(app);
     ranges(app);
     editing(app);

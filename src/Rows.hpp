@@ -10,6 +10,12 @@ struct DropdownMetrics {
     static constexpr float inset = 1, label = 13;
     static constexpr float frameRadius(float rowRadius) { return rowRadius + 4; }
 };
+// Highlights keep these from the edges of a row. A popup adds the difference above the first row and below the
+// last, so that they are as far from its edges on all sides.
+struct RowMetrics {
+    static constexpr float inset = 4, gap = 2;
+    static constexpr float popupPadding = inset - gap;
+};
 struct Reveal {
     float top{}, bottom{}; // Hidden DIPs from each edge of a hosted list.
     bool resetMarkers{};

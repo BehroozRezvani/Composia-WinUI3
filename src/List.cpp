@@ -72,8 +72,8 @@ controls::List::RowRenderer rows(const controls::List& list, const Theme& theme,
         const Paint p{draw, t, s, dark, contrast};
         auto& row = cache[i % cache.size()];
         const bool menu = list.role() == controls::ListRole::menu;
-        const float inset = framedDropdown ? DropdownMetrics::inset : 4;
-        const Rect r{inset, 2, size.width - 2 * inset, size.height - 4};
+        const float inset = framedDropdown ? DropdownMetrics::inset : RowMetrics::inset;
+        const Rect r{inset, RowMetrics::gap, size.width - 2 * inset, size.height - 2 * RowMetrics::gap};
         const float y = size.height / 2;
         const bool highlight = !s.disabled && (s.hovered || s.pressed || s.selected);
         if (highlight) {

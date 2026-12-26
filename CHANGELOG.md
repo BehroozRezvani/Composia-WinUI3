@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Begin menu labels at the edge until a row is checked.
+- Keep the highlight in menus and suggestions as far from the top and the bottom as from the sides.
+  This needs a Composia with `verticalPadding`. Applying a theme to a button menu then closes it, as for a dropdown.
 
 ## 0.1.0 - 2026-12-25
 
