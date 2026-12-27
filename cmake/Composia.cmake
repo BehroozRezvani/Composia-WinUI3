@@ -1,5 +1,5 @@
 # Prefer the application's target, then an installed SDK, then the tested source revision.
-if(NOT TARGET Composia::UI)
+if(NOT TARGET Composia::UI AND NOT FETCHCONTENT_SOURCE_DIR_COMPOSIA)
     find_package(Composia 0.4 CONFIG QUIET COMPONENTS Controls)
     if(TARGET Composia::Controls)
         # An SDK sets this in directory scope. A source build uses the cache.
