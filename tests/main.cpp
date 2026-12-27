@@ -835,6 +835,28 @@ void detached_dropdown(Application& app, const std::shared_ptr<Field>& field) {
             require(!field->expanded() && field->selected() == 1, "Escape during reveal committed a preview");
             require(layers.Count() == initialLayers, "Closing the popup left a backdrop layer behind");
         }
+
+        // Replacing only the list painter must leave a complete frame. No
+        // callback from the original painter will run to finish a split.
+        Theme{Appearance{.dark = true, .animations = true, .accent = 0x734da0}}.apply(*field);
+        field->set_popup_renderer([](ScopedSurfaceDraw&, const ui::Control&, ui::State, const ui::StyleTokens&) {});
+        require(field->open(), "A custom popup did not open");
+        auto* popup = field->popup_window();
+        require(!popup->composition_target().canvas().Clip(), "A custom painter left the popup clip pending");
+        if (acrylic) {
+            DWM_SYSTEMBACKDROP_TYPE type{};
+            require(SUCCEEDED(DwmGetWindowAttribute(popup->hwnd(), DWMWA_SYSTEMBACKDROP_TYPE, &type, sizeof(type))) &&
+                    type == DWMSBT_TRANSIENTWINDOW, "A custom painter lost the system material");
+        }
+        field->close();
+        field->set_selected(0);
+        require(field->open(), "The custom popup did not reopen");
+        const auto row = field->popup().viewport_bounds();
+        // The keyboard focus stroke covers the first two pixels of the marker.
+        const float marker = row.x + winui3::detail::DropdownMetrics::inset + 3;
+        require(pixel(app, popup->elements(), marker, row.y + 13) == field->tokens().accent,
+                "A custom popup animated the previous selection on reopen");
+        field->close();
     }
 }
 

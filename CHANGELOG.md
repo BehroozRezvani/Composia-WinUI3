@@ -5,6 +5,7 @@
 - Style controls in child panes without changing the title bar.
 
 - Blend the dropdown background into acrylic after the rows are visible.
+- Keep the window material and current selection when an app supplies a popup painter.
 - Match the dropdown width to its field and leave five DIPs above and below
   the rows on Composia versions with separate vertical padding.
 - Open dropdowns with the frame and rows together, using WinUI's 250 ms split.

@@ -122,7 +122,6 @@ bool material(auto& window, const StyleTokens& t, bool contrast, bool opening) {
 }
 
 struct Opening : Reveal {
-    composition::InsetClip pending{nullptr};
     // A stale completion must never touch a closed, destroyed or reopened window.
     struct Presentation {
         PopupWindow* window;
@@ -169,11 +168,9 @@ struct Opening : Reveal {
     };
     std::shared_ptr<Presentation> presentation;
 
-    void prepare(PopupWindow& window, layout::Rect trigger, StyleTokens t, bool contrast) {
-        top = bottom = 0;
-        resetMarkers = true;
+    composition::InsetClip prepare(PopupWindow& window, layout::Rect trigger, StyleTokens t, bool contrast) {
         const auto& canvas = window.composition_target().canvas();
-        pending = canvas.Compositor().CreateInsetClip();
+        const auto pending = canvas.Compositor().CreateInsetClip();
         canvas.Clip(pending);
         presentation = std::make_shared<Presentation>();
         presentation->window = &window;
@@ -184,12 +181,10 @@ struct Opening : Reveal {
         const auto cancel = [weak](auto...) { if (auto p = weak.lock()) { p->cancel(); } };
         presentation->closed = window.on_closed(cancel);
         presentation->destroyed = window.on_destroy(cancel);
+        return pending;
     }
 
-    void start(const controls::List& list) {
-        // The first paint has the final measured rows and scroll offset. A retry
-        // after device loss must not restart the compositor's animation.
-        auto clip = std::exchange(pending, nullptr);
+    void start(const controls::List& list, const composition::InsetClip& clip) {
         if (!presentation->window) { return; }
         const auto compositor = clip.Compositor();
         const auto split = window_split(*presentation->window, presentation->trigger, list);
@@ -238,9 +233,14 @@ void popup_look(Picker& picker, const Theme& theme, StyleTokens t, bool menu) {
     const bool framed = !menu && requires { typename Picker::PopupPresentation; };
     const bool hosted = framed || pads; // The popup draws the frame, outside the list.
     const auto reveal = framed && theme.animations() ? std::make_shared<Opening>() : nullptr;
-    picker.set_popup_renderer([hosted, dark, contrast, reveal]
+    // Only the list painter can start the split on the first measured frame.
+    // If an app replaces it, prepare the final material immediately.
+    const auto pending = reveal ? std::make_shared<composition::InsetClip>(nullptr) : nullptr;
+    picker.set_popup_renderer([hosted, dark, contrast, reveal, pending]
         (ScopedSurfaceDraw& draw, const controls::Control& list, State s, const StyleTokens& t) {
-        if (reveal && reveal->pending) { reveal->start(static_cast<const controls::List&>(list)); }
+        if (pending && *pending) {
+            reveal->start(static_cast<const controls::List&>(list), std::exchange(*pending, nullptr));
+        }
         if (hosted || dynamic_cast<const controls::StyleScope*>(list.parent())) { return; }
         frame({draw, t, s, dark, contrast}, bounds(list));
     });
@@ -273,13 +273,18 @@ void popup_look(Picker& picker, const Theme& theme, StyleTokens t, bool menu) {
                 const auto restore = wil::scope_exit([&] { dc->PopAxisAlignedClip(); });
                 frame({draw, t, {}, dark, contrast}, {0, 0, size.width, size.height});
             },
-            .prepareWindow = [t, contrast, reveal, &picker](auto& window) {
-                const auto trigger = picker.viewport_bounds(true);
+            .prepareWindow = [t, contrast, reveal, &picker, painter = std::weak_ptr{pending}](auto& window) {
                 auto& target = window.composition_target();
                 target.set_background({0, 0, 0, 0});
-                if (reveal) { reveal->prepare(window, trigger, t, contrast); }
+                // Even with a custom list painter the theme owns the row markers.
+                if (reveal) {
+                    reveal->top = reveal->bottom = 0;
+                    reveal->resetMarkers = true;
+                }
+                const auto clip = painter.lock();
+                if (clip) { *clip = reveal->prepare(window, picker.viewport_bounds(true), t, contrast); }
                 else { target.canvas().Clip(nullptr); }
-                material(window, t, contrast, static_cast<bool>(reveal));
+                material(window, t, contrast, static_cast<bool>(clip));
             }
         };
         if constexpr (pads) { style.verticalPadding = DropdownMetrics::verticalPadding; }
