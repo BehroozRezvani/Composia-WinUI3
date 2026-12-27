@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Style controls in child panes without changing the title bar.
+
 - Blend the dropdown background into acrylic after the rows are visible.
 - Match the dropdown width to its field and leave six DIPs above and below
   the rows on Composia versions with separate vertical padding.

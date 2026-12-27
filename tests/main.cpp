@@ -890,6 +890,16 @@ void detached_edges(Application& app, const std::shared_ptr<Field>& field) {
     }
 }
 
+void child_window(Application& app) {
+    ElementWindow owner(app, L"Owner", 240, 160, std::make_shared<Element>());
+    auto button = std::make_shared<ui::Button>(L"Apply", [] {});
+    ElementWindow pane(app, L"Settings", 160, 80, button, owner.hwnd());
+    Theme dark{Appearance{.dark = true}};
+    dark.apply(pane);
+    require(button->tokens().background == dark.tokens().background && !pane.top_level(),
+            "The child window did not receive the theme");
+}
+
 void whole_tree(Application& app) {
 #if __has_include(<composia/Text.hpp>)
     Text heading(L"Files", Text::Style{.wrap = true});
@@ -939,6 +949,7 @@ int main(int argc, char** argv) try {
     scrollbars(app);
     rows(app);
     popups(app);
+    child_window(app);
     whole_tree(app);
     app.close();
     return 0;
