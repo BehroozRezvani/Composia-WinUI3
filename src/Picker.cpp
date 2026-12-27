@@ -27,8 +27,8 @@ void frame(const Paint& p, Rect r) {
     p.outline(r, radius, p.brush(p.t.border));
 }
 
-// SplitOpenThemeAnimation scales a clip around the middle of the opening
-// item. Its initial span is at least half of the popup, not just one row.
+// SplitOpenThemeAnimation scales a clip around the middle of the trigger.
+// Its initial radius is at least a quarter of the popup height.
 // The two edges travel at the same speed until they reach the outer bounds.
 struct Split {
     float height, center;
@@ -46,6 +46,23 @@ Split opening_split(const controls::List& list, float height) {
     const auto top = static_cast<float>(row.y - list.scroll_offset());
     const float center = box.y + top + std::min(row.height, box.height) / 2;
     return {height, std::clamp(center, 0.f, height)};
+}
+
+Split window_split(const PopupWindow& window, layout::Rect trigger, const controls::List& list) {
+    // The trigger keeps focus and can live in a child of the top-level owner.
+    // Round its edges as Picker does before positioning the popup.
+    auto owner = GetFocus();
+    if (!owner || GetAncestor(owner, GA_ROOT) != window.owner_hwnd()) { owner = window.owner_hwnd(); }
+    const float height = list.parent()->bounds().height;
+    const float scale = GetDpiForWindow(owner) / 96.f;
+    POINT origin{};
+    RECT popup{};
+    if (!scale || !ClientToScreen(owner, &origin) || !GetWindowRect(window.hwnd(), &popup)) {
+        return opening_split(list, height);
+    }
+    const float center = (std::round(trigger.y * scale) + std::round((trigger.y + trigger.height) * scale)) / 2;
+    // A monitor edge can move the opening item away from the trigger.
+    return {height, std::clamp((origin.y - popup.top + center) / window.scale(), 0.f, height)};
 }
 
 // A host copies this painter for each opening. Progress stays anchored to
@@ -105,13 +122,14 @@ struct Opening : Reveal {
     // A stale completion must never touch a closed, destroyed or reopened window.
     struct Presentation {
         PopupWindow* window;
+        layout::Rect trigger;
         StyleTokens tokens;
         bool contrast;
         Connection closed, destroyed;
     };
     std::shared_ptr<Presentation> presentation;
 
-    void prepare(PopupWindow& window, StyleTokens t, bool contrast) {
+    void prepare(PopupWindow& window, layout::Rect trigger, StyleTokens t, bool contrast) {
         top = bottom = 0;
         resetMarkers = true;
         const auto& canvas = window.composition_target().canvas();
@@ -119,6 +137,7 @@ struct Opening : Reveal {
         canvas.Clip(pending);
         presentation = std::make_shared<Presentation>();
         presentation->window = &window;
+        presentation->trigger = trigger;
         presentation->tokens = t;
         presentation->contrast = contrast;
         const auto weak = std::weak_ptr{presentation};
@@ -134,8 +153,9 @@ struct Opening : Reveal {
         // The first paint has the final measured rows and scroll offset. A retry
         // after device loss must not restart the compositor's animation.
         auto clip = std::exchange(pending, nullptr);
+        if (!presentation->window) { return; }
         const auto compositor = clip.Compositor();
-        const auto split = opening_split(list, list.parent()->bounds().height);
+        const auto split = window_split(*presentation->window, presentation->trigger, list);
         const auto curve = compositor.CreateCubicBezierEasingFunction({0, 0}, {0, 1});
         const auto batch = compositor.CreateScopedBatch(composition::CompositionBatchTypes::Animation);
         const auto end = wil::scope_exit([&] {
@@ -179,7 +199,7 @@ void pad_popup(Popup& popup) {
 // Older SDKs expose just the list renderer. Keep their in-list margins.
 template<class Picker>
 void popup_look(Picker& picker, const Theme& theme, StyleTokens t, bool menu) {
-    constexpr bool pads = requires(typename Picker::PopupPresentation p) { p.verticalPadding; };
+    constexpr bool pads = DropdownMetrics::independent<Picker>;
     const bool dark = theme.dark(), contrast = theme.high_contrast();
     const bool framed = !menu && requires { typename Picker::PopupPresentation; };
     const bool hosted = framed || pads; // The popup draws the frame, outside the list.
@@ -205,7 +225,7 @@ void popup_look(Picker& picker, const Theme& theme, StyleTokens t, bool menu) {
         }
         // Only the frame uses the window edge color. List separators keep their own stroke.
         if (!contrast) { t.border = dark ? 0x1b1b1b : 0xeaeaea; }
-        picker.set_popup_presentation({
+        typename Picker::PopupPresentation style{
             .minimumRowHeight = DropdownMetrics::rowHeight,
             .padding = DropdownMetrics::padding,
             .alignSelection = true,
@@ -219,14 +239,17 @@ void popup_look(Picker& picker, const Theme& theme, StyleTokens t, bool menu) {
                 const auto restore = wil::scope_exit([&] { dc->PopAxisAlignedClip(); });
                 frame({draw, t, {}, dark, contrast}, {0, 0, size.width, size.height});
             },
-            .prepareWindow = [t, contrast, reveal](auto& window) {
+            .prepareWindow = [t, contrast, reveal, &picker](auto& window) {
+                const auto trigger = picker.viewport_bounds(true);
                 auto& target = window.composition_target();
                 target.set_background({0, 0, 0, 0});
-                if (reveal) { reveal->prepare(window, t, contrast); }
+                if (reveal) { reveal->prepare(window, trigger, t, contrast); }
                 else { target.canvas().Clip(nullptr); }
                 material(window, t, contrast, static_cast<bool>(reveal));
             }
-        });
+        };
+        if constexpr (pads) { style.verticalPadding = DropdownMetrics::verticalPadding; }
+        picker.set_popup_presentation(std::move(style));
     }
 }
 }

@@ -90,9 +90,9 @@ controls::List::RowRenderer rows(const controls::List& list, const Theme& theme,
             const float target = s.selected ? std::clamp(r.height - 4, 0.f, s.pressed ? 10.f : 16.f) : 0;
             const float h = row.marker.to(frame, target);
             if (frame.moving) {
-                motion.request([&list, repaint] {
+                motion.request([&list, repaint, inset] {
                     const auto place = list.bounds();
-                    repaint({0, 0, std::min(place.width, 8.f), place.height});
+                    repaint({0, 0, std::min(place.width, inset + 4), place.height});
                 });
             }
             const float x = r.x + (framedDropdown ? 1 : 0);

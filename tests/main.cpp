@@ -508,6 +508,9 @@ void dropdown_frame(Application& app, const std::shared_ptr<Field>& field) {
         tree.set_viewport({180, 240});
         tree.set_background(0x543210);
         tree.update_layout();
+        constexpr bool separate = requires(typename Field::PopupPresentation p) { p.verticalPadding; };
+        constexpr float left = separate ? 20 : 15, right = separate ? 140 : 145;
+        constexpr float edge = separate ? 6 : 5;
         for (bool dark : {false, true}) {
             Theme theme{Appearance{.dark = dark, .animations = false, .accent = 0x734da0}};
             theme.apply(*field);
@@ -515,22 +518,22 @@ void dropdown_frame(Application& app, const std::shared_ptr<Field>& field) {
                 field->set_selected(row);
                 require(field->open(), "The themed dropdown did not open");
                 const auto box = field->popup().viewport_bounds();
-                const float top = box.y - 5;
+                const float top = box.y - edge;
                 require(box.x == 20 && box.width == 120 && box.height == 111 &&
-                        top == 93.f - 37 * row, "The opening row did not line up with the trigger");
+                        top == 98.f - edge - 37 * row, "The opening row did not line up with the trigger");
                 const auto background = field->popup().tokens().background;
-                require(pixel(app, tree, 15, top + 1) == 0x543210 &&
-                        pixel(app, tree, 19, top + 6) == background &&
-                        pixel(app, tree, 144, top + 119) == 0x543210,
+                require(pixel(app, tree, left, top + 1) == 0x543210 &&
+                        pixel(app, tree, left + 4, top + 6) == background &&
+                        pixel(app, tree, right - 1, top + 111 + 2 * edge - 2) == 0x543210,
                         "The popup frame lost its rounded corners");
-                require(pixel(app, tree, 20, 116) == background &&
-                        pixel(app, tree, 23, 116) == theme.tokens().accent &&
-                        pixel(app, tree, 136, 116) != background &&
-                        pixel(app, tree, 139, 116) == background &&
-                        pixel(app, tree, 21, 100) == background &&
-                        pixel(app, tree, 138, 132) == background,
+                require(pixel(app, tree, left + 5, 116) == background &&
+                        pixel(app, tree, left + 8, 116) == theme.tokens().accent &&
+                        pixel(app, tree, right - 9, 116) != background &&
+                        pixel(app, tree, right - 6, 116) == background &&
+                        pixel(app, tree, left + 6, 100) == background &&
+                        pixel(app, tree, right - 7, 132) == background,
                         "The highlight or accent crowded the frame");
-                require(pixel(app, tree, 23, 116, 144) == theme.tokens().accent,
+                require(pixel(app, tree, left + 8, 116, 144) == theme.tokens().accent,
                         "The selected row lost its accent at 150 percent");
                 Theme{Appearance{.dark = !dark}}.apply(*field);
                 require(!field->expanded() && field->selected() == row, "Restyling kept the old popup frame");
@@ -553,7 +556,7 @@ void dropdown_frame(Application& app, const std::shared_ptr<Field>& field) {
             field->close();
         }
         field->set_selected(0);
-        require(field->open() && pixel(app, tree, 23, 116) == field->tokens().accent,
+        require(field->open() && pixel(app, tree, left + 8, 116) == field->tokens().accent,
                 "The first frame on reopening showed the old selection");
         field->close();
 
@@ -622,7 +625,7 @@ void popups(Application& app) {
     tree.update_layout();
     require(field->open(), "The hosted popup did not open");
     const auto list = field->popup().viewport_bounds();
-    const float marker = list.x > 0 ? list.x + 3 : 5;
+    const float marker = list.x + winui3::detail::DropdownMetrics::inset + 2;
     require(pixel(app, tree, marker, list.y + list.height / 4) == theme.tokens().accent,
             "The hosted popup did not draw the selected item");
     tree.key({VK_DOWN, true});
@@ -787,6 +790,73 @@ void detached_dropdown(Application& app, const std::shared_ptr<Field>& field) {
     }
 }
 
+template<class Field>
+void detached_edges(Application& app, const std::shared_ptr<Field>& field) {
+    if constexpr (requires(typename Field::PopupPresentation p) { p.verticalPadding; }) {
+        auto panel = std::make_shared<Element>(ElementLayout{ElementLayout::Kind::canvas});
+        field->set_preferred_size({120, 32});
+        panel->add(field);
+        ElementWindow owner(app, L"Dropdown placement", 220, 200, panel);
+        Theme{Appearance{}}.apply(owner);
+        owner.show(SW_SHOWNORMAL);
+        MONITORINFO monitor{sizeof(monitor)};
+        require(GetMonitorInfoW(MonitorFromWindow(owner.hwnd(), MONITOR_DEFAULTTONEAREST), &monitor),
+                "Missing work area");
+        const auto work = monitor.rcWork;
+        RECT outer{};
+        require(GetWindowRect(owner.hwnd(), &outer), "Missing owner bounds");
+        const int x = (work.left + work.right - (outer.right - outer.left)) / 2;
+        const int y = (work.top + work.bottom - (outer.bottom - outer.top)) / 2;
+        const auto check = [&](bool top, bool constrained) {
+            POINT clientOrigin{};
+            require(ClientToScreen(owner.hwnd(), &clientOrigin), "Missing owner client origin");
+            const int at = !constrained ? y : top ? work.top - (clientOrigin.y - outer.top) :
+                work.bottom - (outer.bottom - outer.top);
+            require(SetWindowPos(owner.hwnd(), nullptr, x, at, 0, 0, SWP_NOSIZE | SWP_NOZORDER),
+                    "Cannot place the owner");
+            const auto client = owner.client_bounds();
+            field->set_offset({40, top ? 0.f : client.height - 32});
+            const std::size_t row = top ? 2 : 0;
+            field->set_selected(row);
+            app.update(owner, [] {});
+            require(owner.focus_element(*field) && field->open(), "Opening at the client edge");
+            auto* popup = field->popup_window();
+            RECT popupBounds{};
+            require(popup && GetWindowRect(popup->hwnd(), &popupBounds) && GetWindowRect(owner.hwnd(), &outer),
+                    "Expected a detached popup");
+            const auto size = popup->client_bounds();
+            require(std::abs(size.width - 120) <= 1 && std::abs(size.height - 123) <= 1,
+                    "The popup should match the field width and give its rows vertical margins");
+            require(popupBounds.left >= work.left && popupBounds.top >= work.top &&
+                    popupBounds.right <= work.right && popupBounds.bottom <= work.bottom,
+                    "The popup escaped the monitor work area");
+            if (constrained) {
+                require(top ? popupBounds.top == work.top : popupBounds.bottom == work.bottom,
+                        "The dropdown should shift to the edge of the work area");
+                const auto clip = popup->composition_target().canvas().Clip();
+                require(clip && clip.TryGetAnimationController(top ? L"BottomInset" : L"TopInset") &&
+                        !clip.TryGetAnimationController(top ? L"TopInset" : L"BottomInset"),
+                        "A monitor edge moved the split away from the field");
+            } else {
+                require(top ? popupBounds.top < outer.top : popupBounds.bottom > outer.bottom,
+                        "The app window clipped the dropdown");
+                POINT origin{};
+                require(ClientToScreen(owner.hwnd(), &origin), "Missing client origin");
+                const auto fieldBox = field->viewport_bounds();
+                const auto list = field->popup().viewport_bounds();
+                const float selectedCenter = popupBounds.top + (list.y + 37 * (row + .5f)) * popup->scale();
+                const float triggerCenter = origin.y + (fieldBox.y + fieldBox.height / 2) * owner.scale();
+                require(std::abs(selectedCenter - triggerCenter) <= 1.5f, "The opening selection moved off its field");
+            }
+            field->close();
+        };
+        for (bool top : {true, false}) {
+            check(top, false);
+            check(top, true);
+        }
+    }
+}
+
 void whole_tree(Application& app) {
 #if __has_include(<composia/Text.hpp>)
     Text heading(L"Files", Text::Style{.wrap = true});
@@ -821,6 +891,7 @@ int main(int argc, char** argv) try {
     Application app{mode == "--warp"};
     if (mode == "--desktop") {
         detached_dropdown(app, std::make_shared<ui::Dropdown>(L"Theme", ui::Items::strings({L"Light", L"Dark", L"Custom"})));
+        detached_edges(app, std::make_shared<ui::Dropdown>(L"Theme", ui::Items::strings({L"Light", L"Dark", L"Custom"})));
         detached_menus(app, std::make_shared<ui::Menu>(L"Insert", ui::Items::strings({L"Table", L"Picture", L"Link"})));
         app.close();
         return 0;

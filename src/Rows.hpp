@@ -1,13 +1,19 @@
 #pragma once
 
 #include <composia/List.hpp>
+#include <composia/Picker.hpp>
 #include <composia/WinUI3.hpp>
 
 namespace composia::winui3::detail {
 // The frame wraps the same width as the closed field. Insets below start at the list edge.
 struct DropdownMetrics {
-    static constexpr float padding = 5, rowHeight = 37;
-    static constexpr float inset = 1, label = 13;
+    // Newer SDKs reserve vertical space independently of the popup width.
+    // Earlier releases place five DIPs outside the list on all four sides.
+    template<class Picker>
+    static constexpr bool independent = requires(typename Picker::PopupPresentation p) { p.verticalPadding; };
+    static constexpr float padding = independent<controls::Picker> ? 0.f : 5.f;
+    static constexpr float verticalPadding = 6, rowHeight = 37;
+    static constexpr float inset = 6 - padding, label = 18 - padding;
     static constexpr float frameRadius(float rowRadius) { return rowRadius + 4; }
 };
 // Highlights keep these from the edges of a row. A popup adds the difference above the first row and below the

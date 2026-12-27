@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Match the dropdown width to its field and leave six DIPs above and below
+  the rows on Composia versions with separate vertical padding.
+
 - Open dropdowns with the frame and rows together, using WinUI's 250 ms split.
   Hosted lists with scrolling, separators or custom content open immediately.
 
