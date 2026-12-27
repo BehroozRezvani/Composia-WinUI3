@@ -1046,6 +1046,29 @@ void disabled_rich_text(Application& app) {
     }(TextBox::Options{.name = L"Preview"});
 }
 
+void picker_scale(Application&) {
+    []<class Field>(std::shared_ptr<Field> picker) {
+        if constexpr (requires { typename Field::PopupPresentation; }) {
+            auto stack = std::make_shared<Element>(ElementLayout{ElementLayout::Kind::stack});
+            stack->add(picker);
+            ElementTree tree(std::make_shared<ui::PopupHost>(stack));
+            tree.set_viewport({450, 400});
+            picker->set_preferred_size({120, 32});
+            for (float scale : {2.f, 2.25f, 1.f}) {
+                Theme{Appearance{.animations = false, .textScale = scale}}.apply(*picker);
+                tree.update_layout();
+                require(picker->desired_size().width == 120, "The accessible name widened a dropdown");
+                require(picker->bounds().height >= 19 * scale + 11, "Scaled dropdown clipped its label");
+                require(picker->open(), "Scaled dropdown did not open");
+                const auto row = picker->popup().row_bounds(0);
+                require(row.height >= 19 * scale + 17 && (scale != 1 || row.height == 37),
+                        "Scaled dropdown clipped its rows or changed the default height");
+                picker->close();
+            }
+        }
+    }(std::make_shared<ui::Dropdown>(L"Choose the document typography", ui::Items::strings({L"gyp", L"Large"})));
+}
+
 void child_window(Application& app) {
     ElementWindow owner(app, L"Owner", 240, 160, std::make_shared<Element>());
     auto button = std::make_shared<ui::Button>(L"Apply", [] {});
@@ -1109,6 +1132,7 @@ int main(int argc, char** argv) try {
     choice_inset(app);
     progress_size(app);
     disabled_rich_text(app);
+    picker_scale(app);
     child_window(app);
     whole_tree(app);
     app.close();

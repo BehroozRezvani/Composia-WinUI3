@@ -46,7 +46,7 @@ std::shared_ptr<Label> Label::attach(controls::Control& control, float fontSize,
             target.set_label_measure(std::move(measure));
         }
     }(control, [label, fontSize, inset, alignment](std::wstring_view text) {
-        if (text.empty()) { return layout::Size{inset, 32}; }
+        if (text.empty()) { return layout::Size{inset, std::max(32.f, std::ceil(fontSize * 20 / 14) + 12)}; }
         if (!label->layout_ || label->text_ != text || label->size_ != fontSize) {
             wil::com_ptr<IDWriteFactory7> factory;
             THROW_IF_FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory7),

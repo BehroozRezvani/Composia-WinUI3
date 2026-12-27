@@ -256,9 +256,12 @@ void popup_look(Picker& picker, const Theme& theme, StyleTokens t, bool menu) {
     });
     picker.set_row_renderer(rows(picker.popup(), theme, framed, {}, reveal));
     if constexpr (requires { typename Picker::PopupPresentation; }) {
+        // Scale the 20 DIP body line while keeping vertical insets fixed.
+        const float line = std::ceil(t.fontSize * 20 / 14);
         if (menu) {
             if constexpr (pads) {
                 picker.set_popup_presentation({
+                    .minimumRowHeight = t.fontSize > 14 ? line + 12 : 0.f,
                     .paintHost = [dark, contrast, &list = picker.popup()](ScopedSurfaceDraw& draw, layout::Size size) {
                         frame({draw, list.tokens(), {}, dark, contrast}, {0, 0, size.width, size.height});
                     },
@@ -270,7 +273,7 @@ void popup_look(Picker& picker, const Theme& theme, StyleTokens t, bool menu) {
         // Only the frame uses the window edge color. List separators keep their own stroke.
         if (!contrast) { t.border = dark ? 0x1b1b1b : 0xeaeaea; }
         typename Picker::PopupPresentation style{
-            .minimumRowHeight = DropdownMetrics::rowHeight,
+            .minimumRowHeight = std::max(DropdownMetrics::rowHeight, line + 17),
             .padding = DropdownMetrics::padding,
             .alignSelection = true,
             .paintHost = [t, dark, contrast, reveal, &picker,
@@ -309,7 +312,16 @@ void Theme::apply(controls::Picker& picker) const {
     const bool menu = picker.popup().role() == controls::ListRole::menu;
     const auto palette = popup_tokens(*this);
     picker.set_tokens(palette);
-    picker.set_renderer([&picker, menu, dark = dark_, contrast = contrast_, label = Label{},
+    auto label = menu ? Label::attach(picker, palette.fontSize, 44) : std::make_shared<Label>();
+    if (!menu) {
+        // The accessible name can be much longer than the displayed selection.
+        [](auto& field, float height) {
+            if constexpr (requires { field.set_label_measure({}); }) {
+                field.set_label_measure([height](std::wstring_view) { return layout::Size{0, height}; });
+            }
+        }(picker, std::ceil(palette.fontSize * 20 / 14) + 12);
+    }
+    picker.set_renderer([&picker, menu, dark = dark_, contrast = contrast_, label,
                          motion = Motion{animations_ && !menu}, hover = Transition{}, press = Transition{}]
         (ScopedSurfaceDraw& draw, const controls::Control& c, State s, const StyleTokens& t) mutable {
         const auto& trigger = static_cast<const controls::Picker&>(c);
@@ -319,7 +331,7 @@ void Theme::apply(controls::Picker& picker) const {
         p.button(r, ButtonStyle::standard);
         auto ink = contrast && !s.disabled && (s.hovered || s.pressed) ? p.accent() : p.text();
         const auto text = menu || !trigger.selected() ? c.name() : trigger.selected_text();
-        label.paint(draw, text, t.fontSize, {12, 0, r.width - 44, r.height - 1}, ink);
+        label->paint(draw, text, t.fontSize, {12, 0, r.width - 44, r.height - 1}, ink);
         auto animation = motion.frame();
         if (!s.hovered || s.disabled) { hover = Transition{0}; }
         const float entering = s.hovered && !s.disabled ? hover.to(animation, 1, normal) : 0;
