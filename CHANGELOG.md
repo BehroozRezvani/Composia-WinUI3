@@ -1,11 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 - 2026-12-27
 
+Upgrade from 0.1.0 for fresh installs. Its pinned Composia revision is no longer available.
+
+- Scale dropdown rows and triggers with Windows text size.
+- Drag switches, cancel with Escape and keep focus clear of choice labels.
+- Respect the system scrollbar setting and show keyboard focus over scrolling content.
+  Apply custom list and scroll view renderers after the theme to keep them.
+- Size progress rings and preserve formatting in disabled rich text.
 - Style controls in child panes without changing the title bar.
-- Build the WinUI 3 overlay from its checkout. Use the same Composia revision
-  for CMake and vcpkg so both support independent dropdown padding.
-
+- Build the WinUI 3 overlay from its checkout. Use Composia 21fb0ca for CMake
+  and vcpkg so both support independent dropdown padding.
 - Keep dropdown text smoothing stable during the transition to acrylic.
 - Keep the window material and current selection when an app supplies a popup painter.
 - Match the dropdown width to its field and leave five DIPs above and below
@@ -15,6 +21,7 @@
 - Begin menu labels at the edge until a row is checked.
 - Keep the highlight in menus and suggestions as far from the top and the bottom as from the sides.
   This needs a Composia with `verticalPadding`. Applying a theme to a button menu then closes it, as for a dropdown.
+- Honor `FETCHCONTENT_SOURCE_DIR_COMPOSIA` before searching for an installed SDK.
 
 ## 0.1.0 - 2026-12-25
 

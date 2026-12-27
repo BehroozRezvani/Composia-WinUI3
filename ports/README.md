@@ -3,19 +3,17 @@
 The overlay provides `composia-winui3` and the Composia 0.4 revision it needs.
 It builds Debug and Release libraries for Windows x64.
 
-For an existing vcpkg app, replace the Composia 0.3 overlay or put this
-overlay first. Update any explicit `find_package(Composia ...)` request to
-`0.4`. Use the same installed SDK for the app and theme. If you already build
-Composia with FetchContent or `add_subdirectory`, use the
-[source instructions](../README.md#installation) instead.
-
-The overlay builds the theme from its containing checkout. From your app's
-directory, place that checkout under `vendor` and add the dependency to
-`vcpkg.json`. Skip the clone if you already have a local checkout.
+From your app directory, get the overlay for this release.
 
 ```powershell
-git clone --depth 1 https://github.com/BehroozRezvani/Composia-WinUI3.git vendor/Composia-WinUI3
+git clone --depth 1 --branch v0.1.1 https://github.com/BehroozRezvani/Composia-WinUI3.git vendor/Composia-WinUI3
 ```
+
+Put this overlay first if another one also provides Composia.
+If you build Composia from source, use
+the [source instructions](../README.md#installation) instead.
+
+Add the theme to your app's `vcpkg.json` dependencies.
 
 ```json
 { "dependencies": ["composia-winui3"] }
@@ -42,3 +40,6 @@ cmake -S . -B build -G "Ninja Multi-Config" -DCMAKE_CXX_COMPILER=clang-cl `
   "-DVCPKG_OVERLAY_PORTS=$PWD/vendor/Composia-WinUI3/ports" -DVCPKG_TARGET_TRIPLET=x64-windows-static
 cmake --build build --config Release
 ```
+
+The overlay builds the theme from this checkout. For local development,
+use `add_subdirectory` so source edits trigger a rebuild without a port version change.
