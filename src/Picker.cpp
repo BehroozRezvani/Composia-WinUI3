@@ -104,13 +104,15 @@ struct HostedOpening {
 };
 
 bool material(auto& window, const StyleTokens& t, bool contrast, bool opening) {
-    // The system backdrop, border and shadow belong to the whole HWND. While
-    // the compositor clips the popup, draw its background on the same canvas
-    // as the rows. Restore the native material once the reveal has completed.
+    // DWM covers the full HWND, so keep it off until the split has finished.
+    // Keep the canvas translucent throughout on systems with backdrop support.
+    // An opaque clear would switch the rows to ClearType for just the opening.
     const auto backdrop = contrast || opening ? Window::Backdrop::none : Window::Backdrop::acrylic;
-    const bool acrylic = window.set_backdrop(backdrop) && backdrop == Window::Backdrop::acrylic;
+    const bool supported = window.set_backdrop(backdrop);
+    bool translucent = false;
     if constexpr (requires { window.set_background(t.background, 1.f); }) {
-        window.set_background(t.background, acrylic ? .75f : 1.f);
+        translucent = supported && !contrast;
+        window.set_background(t.background, translucent ? .75f : 1.f);
     } else {
         window.set_background(t.background);
     }
@@ -118,7 +120,7 @@ bool material(auto& window, const StyleTokens& t, bool contrast, bool opening) {
     (void)DwmSetWindowAttribute(window.hwnd(), DWMWA_BORDER_COLOR, &border, sizeof(border));
     const MARGINS margins{0, 0, 0, opening ? 0 : 1};
     (void)DwmExtendFrameIntoClientArea(window.hwnd(), &margins);
-    return acrylic;
+    return translucent;
 }
 
 struct Opening : Reveal {
@@ -131,13 +133,9 @@ struct Opening : Reveal {
         Connection closed, destroyed;
         composition::SpriteVisual fallback{nullptr};
 
-        void finish() {
-            if (!window) { return; }
-            window->composition_target().canvas().Clip(nullptr);
-            if (!material(*window, tokens, contrast, false) || !window) { return; }
-
-            // WinUI AcrylicBrush crossfades from the fallback color. Blend only
-            // the backing layer so the text and selection stay fully opaque.
+        void add_fallback(const composition::InsetClip& clip) {
+            // Keep the fallback behind the translucent rows and reveal both
+            // through exactly the same split, including in the first frame.
             const auto& root = window->composition_target().root();
             const auto compositor = root.Compositor();
             const auto rgb = tokens.background;
@@ -145,12 +143,23 @@ struct Opening : Reveal {
             fallback.RelativeSizeAdjustment({1, 1});
             fallback.Brush(compositor.CreateColorBrush({255, static_cast<std::uint8_t>(rgb >> 16),
                 static_cast<std::uint8_t>(rgb >> 8), static_cast<std::uint8_t>(rgb)}));
+            fallback.Clip(clip);
+            root.Children().InsertAtBottom(fallback);
+        }
+
+        void finish() {
+            if (!window) { return; }
+            window->composition_target().canvas().Clip(nullptr);
+            if (fallback) { fallback.Clip(nullptr); }
+            if (!material(*window, tokens, contrast, false) || !fallback) { return; }
+
+            // Only the backing layer fades. Text and selection stay fully opaque.
+            const auto compositor = fallback.Compositor();
             const auto fade = compositor.CreateScalarKeyFrameAnimation();
             fade.InsertKeyFrame(0, 1);
             fade.InsertKeyFrame(1, 0, compositor.CreateCubicBezierEasingFunction({.5f, 0}, {0, .9f}));
             fade.Duration(std::chrono::milliseconds{fast});
             fallback.StartAnimation(L"Opacity", fade);
-            root.Children().InsertAtBottom(fallback);
         }
 
         // Reopening from a close handler can replace this presentation
@@ -181,6 +190,7 @@ struct Opening : Reveal {
         const auto cancel = [weak](auto...) { if (auto p = weak.lock()) { p->cancel(); } };
         presentation->closed = window.on_closed(cancel);
         presentation->destroyed = window.on_destroy(cancel);
+        if (material(window, t, contrast, true)) { presentation->add_fallback(pending); }
         return pending;
     }
 
@@ -283,8 +293,10 @@ void popup_look(Picker& picker, const Theme& theme, StyleTokens t, bool menu) {
                 }
                 const auto clip = painter.lock();
                 if (clip) { *clip = reveal->prepare(window, picker.viewport_bounds(true), t, contrast); }
-                else { target.canvas().Clip(nullptr); }
-                material(window, t, contrast, static_cast<bool>(clip));
+                else {
+                    target.canvas().Clip(nullptr);
+                    material(window, t, contrast, false);
+                }
             }
         };
         if constexpr (pads) { style.verticalPadding = DropdownMetrics::verticalPadding; }

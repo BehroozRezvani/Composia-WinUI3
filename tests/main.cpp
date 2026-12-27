@@ -765,7 +765,7 @@ void detached_dropdown(Application& app, const std::shared_ptr<Field>& field) {
             require(popup && popup->is_open(), "No popup window");
             const auto& canvas = popup->composition_target().canvas();
             const auto layers = popup->composition_target().root().Children();
-            const auto initialLayers = layers.Count();
+            constexpr unsigned initialLayers = 1; // The canvas, with no temporary fallback.
             DWM_SYSTEMBACKDROP_TYPE material{};
             const auto backdrop = [&] {
                 return SUCCEEDED(DwmGetWindowAttribute(popup->hwnd(), DWMWA_SYSTEMBACKDROP_TYPE,
@@ -791,6 +791,9 @@ void detached_dropdown(Application& app, const std::shared_ptr<Field>& field) {
                 require(field->open() && field->popup_window() == popup && canvas.Clip() && canvas.Clip() != first,
                         "Reopening did not replace the earlier reveal");
                 const auto current = canvas.Clip();
+                if (acrylic) {
+                    require(layers.Count() == initialLayers + 1, "The reveal started with an opaque text surface");
+                }
                 const auto controller = current.TryGetAnimationController(L"TopInset");
                 require(controller != nullptr, "Reopening did not animate the split");
                 controller.Pause();
@@ -820,9 +823,10 @@ void detached_dropdown(Application& app, const std::shared_ptr<Field>& field) {
                 }
             }
             if (mode == Mode::reopen) {
+                const auto openLayers = layers.Count();
                 field->close();
                 reopen.disconnect();
-                require(field->expanded() && canvas.Clip() && layers.Count() == initialLayers,
+                require(field->expanded() && canvas.Clip() && layers.Count() == openLayers,
                         "Opening during close kept the previous acrylic layer");
                 wait_for([&] { return !canvas.Clip(); }, "The reopened dropdown never finished revealing");
                 Theme{Appearance{.dark = true}}.apply(*field);
@@ -834,6 +838,23 @@ void detached_dropdown(Application& app, const std::shared_ptr<Field>& field) {
             SendMessageW(window.hwnd(), WM_KEYDOWN, VK_ESCAPE, 0);
             require(!field->expanded() && field->selected() == 1, "Escape during reveal committed a preview");
             require(layers.Count() == initialLayers, "Closing the popup left a backdrop layer behind");
+        }
+
+        if (acrylic) {
+            // A transparent surface cannot use ClearType. Record what a
+            // custom row actually receives on the first and settled paints.
+            auto smoothing = std::make_shared<D2D1_TEXT_ANTIALIAS_MODE>();
+            field->set_row_renderer([smoothing](ScopedSurfaceDraw& draw, auto&&...) {
+                *smoothing = draw.context()->GetTextAntialiasMode();
+            });
+            require(field->open(), "The text smoothing test did not open");
+            const auto first = *smoothing;
+            auto* window = field->popup_window();
+            wait_for([&] { return !window->composition_target().canvas().Clip(); }, "The split never finished");
+            app.update(*window, [&] { window->elements().root().invalidate(); });
+            require(first == D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE && *smoothing == first,
+                    "Acrylic changed text antialiasing after the split");
+            field->close();
         }
 
         // Replacing only the list painter must leave a complete frame. No
