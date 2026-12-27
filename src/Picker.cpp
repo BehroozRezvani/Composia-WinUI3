@@ -65,16 +65,19 @@ Split window_split(const PopupWindow& window, layout::Rect trigger, const contro
     return {height, std::clamp((origin.y - popup.top + center) / window.scale(), 0.f, height)};
 }
 
-// A host copies this painter for each opening. Progress stays anchored to
-// the initial selection, even while the user navigates the open dropdown.
+// Each opening stays anchored to the field, even when the host has to
+// move the popup away from the selected row to fit it in the viewport.
 struct HostedOpening {
     Motion motion;
     Transition progress{0};
     std::optional<Split> split{};
 
-    void update(const controls::List& list, Reveal& hidden, Rect& r) {
+    void update(const controls::Picker& picker, Reveal& hidden, Rect& r) {
+        const auto& list = picker.popup();
         if (!split) {
-            split = opening_split(list, r.height);
+            const auto field = picker.viewport_bounds(true);
+            const auto frame = list.parent()->viewport_bounds();
+            split = Split{r.height, std::clamp(field.y + field.height / 2 - frame.y, 0.f, r.height)};
             hidden.resetMarkers = true;
         }
         hidden.top = hidden.bottom = 0;
@@ -260,11 +263,11 @@ void popup_look(Picker& picker, const Theme& theme, StyleTokens t, bool menu) {
             .minimumRowHeight = DropdownMetrics::rowHeight,
             .padding = DropdownMetrics::padding,
             .alignSelection = true,
-            .paintHost = [t, dark, contrast, reveal, &list = picker.popup(),
+            .paintHost = [t, dark, contrast, reveal, &picker,
                           opening = HostedOpening{Motion{theme.animations()}}]
                 (ScopedSurfaceDraw& draw, layout::Size size) mutable {
                 Rect clip{0, 0, size.width, size.height};
-                if (reveal) { opening.update(list, *reveal, clip); }
+                if (reveal) { opening.update(picker, *reveal, clip); }
                 auto* dc = draw.context().get();
                 dc->PushAxisAlignedClip({0, clip.y, size.width, clip.y + clip.height}, D2D1_ANTIALIAS_MODE_ALIASED);
                 const auto restore = wil::scope_exit([&] { dc->PopAxisAlignedClip(); });

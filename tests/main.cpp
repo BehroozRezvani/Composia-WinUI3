@@ -570,6 +570,18 @@ void dropdown_frame(Application& app, const std::shared_ptr<Field>& field) {
                 "The initial split did not extend into the second row");
         field->close();
 
+        // A clamped frame can put the selected row at the opposite end
+        // from the field. Sample outside the field on the first paint.
+        for (bool top : {true, false}) {
+            field->set_offset({20, top ? 0.f : 208.f});
+            field->set_selected(top ? 2 : 0);
+            tree.update_layout();
+            require(field->open(), "The dropdown did not open at the host edge");
+            require(pixel(app, tree, 90, top ? 40 : 200) != 0x543210,
+                    "The hosted split opened away from its field");
+            field->close();
+        }
+
         field->set_offset({20, 20});
         tree.set_viewport({180, 80});
         tree.update_layout();
