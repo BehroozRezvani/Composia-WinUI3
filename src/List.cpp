@@ -145,13 +145,19 @@ controls::List::RowRenderer rows(const controls::List& list, const Theme& theme,
 
 void Theme::apply(controls::ScrollView& view) const {
     view.set_tokens(tokens_);
-    if (!dynamic_cast<controls::List*>(&view)) {
-        view.set_renderer([dark = dark_, contrast = contrast_]
-            (ScopedSurfaceDraw& draw, const controls::Control& c, controls::State s, const controls::StyleTokens& t) {
-            detail::Paint{draw, t, s, dark, contrast}.focus(detail::bounds(c));
-        });
-    }
-    view.set_scrollbar_renderer([&owner = view, dark = dark_, contrast = contrast_,
+    const auto focus = [list = dynamic_cast<const controls::List*>(&view)](const detail::Paint& p) {
+        return p.state.focusVisible && (!list || !list->current());
+    };
+    view.set_renderer([&view, dark = dark_, contrast = contrast_, focus, outlined = false]
+        (ScopedSurfaceDraw& draw, const controls::Control&, controls::State s, const controls::StyleTokens& t) mutable {
+        const detail::Paint p{draw, t, s, dark, contrast};
+        const bool show = focus(p);
+        // A heading can become current without invalidating the rest of a list.
+        if (outlined && !show) { view.invalidate(); }
+        outlined = show;
+        if (show && (!view.scrollbar() || view.scroll_limit() == 0)) { p.focus(detail::bounds(view)); }
+    });
+    view.set_scrollbar_renderer([&owner = view, dark = dark_, contrast = contrast_, focus,
                                  motion = detail::Motion{animations_ && !contrast_},
                                  width = detail::Transition{}, opacity = detail::Transition{},
                                  offset = std::optional<double>{}, wasActive = false, lastActive = detail::Time{}]
@@ -183,6 +189,8 @@ void Theme::apply(controls::ScrollView& view) const {
                                           : layout::Rect{0, b.height - 9, b.width, 9});
             }, frame.moving ? 16 : static_cast<int>(std::ceil(hold)));
         }
+        // This pass runs above the content even when the thumb has faded.
+        if (focus(p)) { p.focus(detail::bounds(view)); }
         if (alpha <= 0) { return; }
         if (expand > 0) {
             p.fill(resize(bar.track), thickness / 2, contrast ? p.brush(t.background) : p.neutral(.04f * alpha * expand));

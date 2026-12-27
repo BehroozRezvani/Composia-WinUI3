@@ -5,6 +5,7 @@
 #include <composia/TextLayout.hpp>
 #include <composia/ScopedSurfaceDraw.hpp>
 #include <composia/TextBox.hpp>
+#include <composia/Panel.hpp>
 #include <composia/Picker.hpp>
 #if __has_include(<composia/Progress.hpp>)
 #include <composia/Progress.hpp>
@@ -1069,6 +1070,30 @@ void picker_scale(Application&) {
     }(std::make_shared<ui::Dropdown>(L"Choose the document typography", ui::Items::strings({L"gyp", L"Large"})));
 }
 
+void keyboard_focus(Application& app) {
+    const Theme theme{Appearance{.animations = false}};
+    auto check = [&](const std::shared_ptr<ui::ScrollView>& view) {
+        ElementWindow window(app, L"Focus", 200, 100, view);
+        theme.apply(window);
+        auto& tree = window.elements();
+        tree.set_viewport({180, 96});
+        auto idle = pixel(app, tree, 70, 1);
+        tree.focus(view.get());
+        SendMessageW(window.hwnd(), WM_KEYDOWN, VK_SHIFT, 0);
+        require(view->focus_visible() && pixel(app, tree, 70, 1) != idle,
+                "Keyboard focus is invisible on a scroll view or unselected list");
+    };
+    auto view = std::make_shared<ui::ScrollView>(L"Messages");
+    auto content = std::make_shared<Panel>([](ScopedSurfaceDraw& draw, layout::Size size) {
+        draw.context()->FillRectangle({0, 0, size.width, size.height}, draw.solid_brush(0x404040));
+    });
+    content->set_preferred_size({180, 300});
+    view->set_content(content);
+    check(view);
+    check(std::make_shared<ui::List>(L"Empty", ui::Items::strings({})));
+    check(std::make_shared<ui::List>(L"Files", ui::Items::strings({L"London"})));
+}
+
 void child_window(Application& app) {
     ElementWindow owner(app, L"Owner", 240, 160, std::make_shared<Element>());
     auto button = std::make_shared<ui::Button>(L"Apply", [] {});
@@ -1133,6 +1158,7 @@ int main(int argc, char** argv) try {
     progress_size(app);
     disabled_rich_text(app);
     picker_scale(app);
+    keyboard_focus(app);
     child_window(app);
     whole_tree(app);
     app.close();
