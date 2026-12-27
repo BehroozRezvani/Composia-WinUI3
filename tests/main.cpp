@@ -14,6 +14,8 @@
 #include <composia/Text.hpp>
 #endif
 #include <algorithm>
+#include <atomic>
+#include <dwmapi.h>
 #include <iostream>
 #include <string_view>
 
@@ -137,12 +139,11 @@ void buttons(Application& app) {
     }
 }
 
-// Pump the desktop dispatcher until a renderer damages the tree. A missing tick
-// fails on the deadline, independent of the machine's frame rate.
-void next_frame(ElementTree& tree) {
+// Wait for the renderer or the compositor, independent of the machine's frame rate.
+void wait_for(auto ready, const char* failure) {
     const auto deadline = GetTickCount64() + 3000;
-    while (!tree.take_dirty_bounds()) {
-        require(GetTickCount64() < deadline, "An animation did not request another frame");
+    while (!ready()) {
+        require(GetTickCount64() < deadline, failure);
         MsgWaitForMultipleObjectsEx(0, nullptr, 30, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
         MSG message{};
         while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
@@ -150,6 +151,10 @@ void next_frame(ElementTree& tree) {
             DispatchMessageW(&message);
         }
     }
+}
+
+void next_frame(ElementTree& tree) {
+    wait_for([&] { return tree.take_dirty_bounds(); }, "An animation did not request another frame");
 }
 
 void motion_lifetime() {
@@ -551,6 +556,40 @@ void dropdown_frame(Application& app, const std::shared_ptr<Field>& field) {
         require(field->open() && pixel(app, tree, 23, 116) == field->tokens().accent,
                 "The first frame on reopening showed the old selection");
         field->close();
+
+        // Each pixel() call paints a new frame. Reopen to sample the initial split.
+        require(field->open(), "The first-row dropdown did not open");
+        const auto first = field->popup().viewport_bounds();
+        require(pixel(app, tree, 95, first.y + 50) != 0x543210,
+                "The initial split did not extend into the second row");
+        field->close();
+
+        field->set_offset({20, 20});
+        tree.set_viewport({180, 80});
+        tree.update_layout();
+        require(field->open() && field->popup().scroll_limit() > 0, "Expected a short popup");
+        (void)pixel(app, tree, 90, 60);
+        tree.set_viewport({180, 240});
+        tree.update_layout();
+        const auto grown = field->popup().viewport_bounds();
+        require(field->expanded() && !field->popup().scroll_limit() &&
+                pixel(app, tree, 90, grown.y + 100) != 0x543210,
+                "Growing the host replayed the reveal of an already open dropdown");
+        field->close();
+
+        // A hosted scrollbar paints outside the row renderer. Never show a
+        // full-height background with the rest of the rows clipped away.
+        field->set_items(ui::Items::strings({
+            L"Light", L"Dark", L"Custom", L"Blue", L"Pink", L"Green", L"Red", L"Orange"}));
+        field->set_selected(1);
+        Theme{Appearance{.dark = true}}.apply(*field);
+        require(field->open(), "The scrolling dropdown did not open");
+        const auto scroll = field->popup().viewport_bounds();
+        require(field->popup().scroll_limit() > 0, "Expected a scrolling popup");
+        const auto y = scroll.y + 3 * 37 + 5;
+        require(pixel(app, tree, scroll.x + 13, y, 96, 60, 27) > 0x808080,
+                "The scrolling dropdown opened with blank rows");
+        field->close();
     }
 }
 
@@ -697,9 +736,10 @@ void detached_dropdown(Application& app, const std::shared_ptr<Field>& field) {
         window.show(SW_SHOWNORMAL);
         UpdateWindow(window.hwnd());
         require(window.focus_element(*field), "The trigger did not take focus");
-        for (int mode : {1, 0, 2, 1}) {
-            const bool enabled = mode != 0;
-            Theme{Appearance{.highContrast = mode == 2, .animations = enabled}}.apply(*field);
+        enum class Mode { cancel, reduced, contrast, reopen };
+        for (auto mode : {Mode::cancel, Mode::reduced, Mode::contrast, Mode::reopen}) {
+            const bool enabled = mode != Mode::reduced;
+            Theme{Appearance{.highContrast = mode == Mode::contrast, .animations = enabled}}.apply(*field);
             const auto before = GetTickCount64();
             require(field->open(), "The detached dropdown did not open");
             auto* popup = field->popup_window();
@@ -710,6 +750,35 @@ void detached_dropdown(Application& app, const std::shared_ptr<Field>& field) {
                 const auto clip = canvas.Clip();
                 require(clip.TryGetAnimationController(L"TopInset") && clip.TryGetAnimationController(L"BottomInset"),
                         "The compositor did not animate both sides of the opening selection");
+            }
+            if (mode == Mode::reopen) {
+                // Reuse the same theme and HWND, then finish the first reveal
+                // while the second one still owns the canvas.
+                const auto first = canvas.Clip();
+                field->close();
+                require(field->open() && field->popup_window() == popup && canvas.Clip() && canvas.Clip() != first,
+                        "Reopening did not replace the earlier reveal");
+                const auto current = canvas.Clip();
+                const auto controller = current.TryGetAnimationController(L"TopInset");
+                require(controller != nullptr, "Reopening did not animate the split");
+                controller.Pause();
+                first.StopAnimation(L"TopInset");
+                first.StopAnimation(L"BottomInset");
+                // Let the compositor drain the previous batch before resuming.
+                const auto batch = canvas.Compositor().CreateScopedBatch(composition::CompositionBatchTypes::Animation);
+                const auto done = std::make_shared<std::atomic_bool>();
+                batch.Completed([done](auto&&, auto&&) { done->store(true); });
+                batch.End();
+                wait_for([&] { return done->load(); }, "The compositor did not finish the earlier batch");
+                require(canvas.Clip() == current, "An earlier opening removed the new clip during its reveal");
+                controller.Resume();
+            }
+            if (mode == Mode::contrast || mode == Mode::reopen) {
+                wait_for([&] { return !canvas.Clip(); }, "The popup did not finish its reveal");
+                COLORREF border{};
+                if (SUCCEEDED(DwmGetWindowAttribute(popup->hwnd(), DWMWA_BORDER_COLOR, &border, sizeof(border)))) {
+                    require(border != DWMWA_COLOR_NONE, "The dropdown did not restore its window border");
+                }
             }
             SendMessageW(window.hwnd(), WM_KEYDOWN, VK_DOWN, 0);
             SendMessageW(window.hwnd(), WM_KEYDOWN, VK_ESCAPE, 0);

@@ -3,7 +3,9 @@
 #include "Rows.hpp"
 #include <composia/Picker.hpp>
 #include <dwmapi.h>
+#include <winrt/Windows.System.h>
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace composia::winui3 {
@@ -25,65 +27,144 @@ void frame(const Paint& p, Rect r) {
     p.outline(r, radius, p.brush(p.t.border));
 }
 
-Reveal opening_row(const controls::List& list) {
-    const auto i = list.current().value_or(0);
-    if (i >= list.items().count) { return {}; }
-    const auto row = list.row_bounds(i);
-    const auto top = static_cast<float>(row.y - list.scroll_offset());
-    const float height = list.bounds().height;
-    if (top >= height || top + row.height <= 0) { return {}; }
-    return {std::max(0.f, top), std::max(0.f, height - top - row.height)};
-}
-
-// Each hosted opening gets its own copy of the frame painter. Keep the reveal
-// anchored to the initial row while the user navigates or scrolls.
-struct HostedOpening {
-    Motion motion;
-    Transition progress{0};
-    std::optional<Reveal> start{};
-
-    void update(const controls::List& list, Reveal& hidden) {
-        if (!start) {
-            start = opening_row(list);
-            hidden.resetMarkers = true;
-        }
-        auto animation = motion.frame();
-        const float remaining = 1 - progress.to(animation, 1);
-        hidden.top = start->top * remaining;
-        hidden.bottom = start->bottom * remaining;
-        if (animation.moving) {
-            motion.request([&list] { if (auto* parent = list.parent()) { parent->invalidate(); } });
-        }
+// SplitOpenThemeAnimation scales a clip around the middle of the opening
+// item. Its initial span is at least half of the popup, not just one row.
+// The two edges travel at the same speed until they reach the outer bounds.
+struct Split {
+    float height, center;
+    float radius(float progress) const {
+        const float offset = std::abs(center - height / 2);
+        return std::lerp(std::max(height / 4, offset), height / 2 + offset, progress);
     }
 };
 
+Split opening_split(const controls::List& list, float height) {
+    const auto i = list.current().value_or(0);
+    if (i >= list.items().count) { return {height, height / 2}; }
+    const auto row = list.row_bounds(i);
+    const auto box = list.bounds();
+    const auto top = static_cast<float>(row.y - list.scroll_offset());
+    const float center = box.y + top + std::min(row.height, box.height) / 2;
+    return {height, std::clamp(center, 0.f, height)};
+}
+
+// A host copies this painter for each opening. Progress stays anchored to
+// the initial selection, even while the user navigates the open dropdown.
+struct HostedOpening {
+    Motion motion;
+    Transition progress{0};
+    std::optional<Split> split{};
+
+    void update(const controls::List& list, Reveal& hidden, Rect& r) {
+        if (!split) {
+            split = opening_split(list, r.height);
+            hidden.resetMarkers = true;
+        }
+        hidden.top = hidden.bottom = 0;
+        // A row renderer can't clip separate children, separators or scrollbars.
+        // Open those hosted lists in one paint rather than exposing an empty frame.
+        if (list.items().content || list.items().separator || list.scroll_limit() > 0) {
+            progress = Transition{1}; // Growing the host can remove the scrollbar.
+            return;
+        }
+        auto animation = motion.frame();
+        const float amount = progress.to(animation, 1, normal, Transition::Curve::decelerate);
+        if (!animation.moving) { return; }
+        const float radius = split->radius(amount);
+        const float top = std::max(0.f, split->center - radius);
+        const float bottom = std::min(r.height, split->center + radius);
+        // Convert the same clip to list coordinates. The frame includes padding.
+        const auto box = list.bounds();
+        hidden.top = std::max(0.f, top - box.y);
+        hidden.bottom = std::max(0.f, box.y + box.height - bottom);
+        r.y = top;
+        r.height = bottom - top;
+        motion.request([&list] { if (auto* parent = list.parent()) { parent->invalidate(); } });
+    }
+};
+
+void material(auto& window, const StyleTokens& t, bool contrast, bool opening) {
+    // The system backdrop, border and shadow belong to the whole HWND. While
+    // the compositor clips the popup, draw its background on the same canvas
+    // as the rows. Restore the native material once the reveal has completed.
+    const auto backdrop = contrast || opening ? Window::Backdrop::none : Window::Backdrop::acrylic;
+    const bool acrylic = window.set_backdrop(backdrop) && backdrop == Window::Backdrop::acrylic;
+    if constexpr (requires { window.set_background(t.background, 1.f); }) {
+        window.set_background(t.background, acrylic ? .75f : 1.f);
+    } else {
+        window.set_background(t.background);
+    }
+    const COLORREF border = opening ? DWMWA_COLOR_NONE : RGB(t.border >> 16, t.border >> 8, t.border);
+    (void)DwmSetWindowAttribute(window.hwnd(), DWMWA_BORDER_COLOR, &border, sizeof(border));
+    const MARGINS margins{0, 0, 0, opening ? 0 : 1};
+    (void)DwmExtendFrameIntoClientArea(window.hwnd(), &margins);
+}
+
 struct Opening : Reveal {
     composition::InsetClip pending{nullptr};
+    // A stale completion must never touch a closed, destroyed or reopened window.
+    struct Presentation {
+        PopupWindow* window;
+        StyleTokens tokens;
+        bool contrast;
+        Connection closed, destroyed;
+    };
+    std::shared_ptr<Presentation> presentation;
 
-    void prepare(const composition::SpriteVisual& canvas) {
+    void prepare(PopupWindow& window, StyleTokens t, bool contrast) {
         top = bottom = 0;
         resetMarkers = true;
+        const auto& canvas = window.composition_target().canvas();
         pending = canvas.Compositor().CreateInsetClip();
         canvas.Clip(pending);
+        presentation = std::make_shared<Presentation>();
+        presentation->window = &window;
+        presentation->tokens = t;
+        presentation->contrast = contrast;
+        const auto weak = std::weak_ptr{presentation};
+        presentation->closed = window.on_closed([weak](auto) {
+            if (auto p = weak.lock()) { p->window = nullptr; }
+        });
+        presentation->destroyed = window.on_destroy([weak] {
+            if (auto p = weak.lock()) { p->window = nullptr; }
+        });
     }
 
     void start(const controls::List& list) {
         // The first paint has the final measured rows and scroll offset. A retry
         // after device loss must not restart the compositor's animation.
         auto clip = std::exchange(pending, nullptr);
-        const auto hidden = opening_row(list);
         const auto compositor = clip.Compositor();
-        const auto curve = compositor.CreateCubicBezierEasingFunction({.2f, 0}, {0, 1});
-        const auto animate = [&](const wchar_t* edge, float from) {
+        const auto split = opening_split(list, list.parent()->bounds().height);
+        const auto curve = compositor.CreateCubicBezierEasingFunction({0, 0}, {0, 1});
+        const auto batch = compositor.CreateScopedBatch(composition::CompositionBatchTypes::Animation);
+        const auto end = wil::scope_exit([&] {
+            try { batch.End(); } catch (...) { LOG_CAUGHT_EXCEPTION(); }
+        });
+        const auto animate = [&](const wchar_t* edge, float distance) {
+            const float from = distance - split.radius(0);
             if (from <= 0) { return; }
             const auto motion = compositor.CreateScalarKeyFrameAnimation();
             motion.InsertKeyFrame(0, from);
-            motion.InsertKeyFrame(1, 0, curve);
-            motion.Duration(std::chrono::milliseconds{fast});
+            motion.InsertKeyFrame(1, distance - split.radius(1), curve);
+            motion.Duration(std::chrono::milliseconds{normal});
             clip.StartAnimation(edge, motion);
         };
-        animate(L"TopInset", hidden.top);
-        animate(L"BottomInset", hidden.bottom);
+        animate(L"TopInset", split.center);
+        animate(L"BottomInset", split.height - split.center);
+        const auto queue = winrt::Windows::System::DispatcherQueue::GetForCurrentThread();
+        batch.Completed([weak = std::weak_ptr{presentation}, queue](const auto&, const auto&) noexcept {
+            try {
+                queue.TryEnqueue([weak]() noexcept {
+                    try {
+                        const auto p = weak.lock();
+                        if (!p || !p->window) { return; }
+                        p->window->composition_target().canvas().Clip(nullptr);
+                        material(*p->window, p->tokens, p->contrast, false);
+                    } catch (...) { LOG_CAUGHT_EXCEPTION(); }
+                });
+            } catch (...) { LOG_CAUGHT_EXCEPTION(); }
+        });
     }
 };
 
@@ -131,37 +212,19 @@ void popup_look(Picker& picker, const Theme& theme, StyleTokens t, bool menu) {
             .paintHost = [t, dark, contrast, reveal, &list = picker.popup(),
                           opening = HostedOpening{Motion{theme.animations()}}]
                 (ScopedSurfaceDraw& draw, layout::Size size) mutable {
-                Rect r{0, 0, size.width, size.height};
-                if (reveal) {
-                    opening.update(list, *reveal);
-                    // The host also paints custom children, separators and scrollbars
-                    // outside the row renderer. Keep a full backdrop under those.
-                    if (!list.items().content && !list.items().separator && list.scroll_limit() == 0) {
-                        r.y += reveal->top;
-                        r.height -= reveal->top + reveal->bottom;
-                    }
-                }
-                frame({draw, t, {}, dark, contrast}, r);
+                Rect clip{0, 0, size.width, size.height};
+                if (reveal) { opening.update(list, *reveal, clip); }
+                auto* dc = draw.context().get();
+                dc->PushAxisAlignedClip({0, clip.y, size.width, clip.y + clip.height}, D2D1_ANTIALIAS_MODE_ALIASED);
+                const auto restore = wil::scope_exit([&] { dc->PopAxisAlignedClip(); });
+                frame({draw, t, {}, dark, contrast}, {0, 0, size.width, size.height});
             },
             .prepareWindow = [t, contrast, reveal](auto& window) {
-                const auto& canvas = window.composition_target().canvas();
-                if (reveal) { reveal->prepare(canvas); }
-                else { canvas.Clip(nullptr); }
-                // Let DWM draw the rounded edge and shadow once. Keep the opaque fallback
-                // on systems without a backdrop and in Windows contrast themes.
-                const auto backdrop = contrast ? Window::Backdrop::none : Window::Backdrop::acrylic;
-                const bool acrylic = window.set_backdrop(backdrop) && !contrast;
-                if (acrylic) { window.set_background(t.background, .75f); }
-                // The canvas clip also clips its clear. Keep a solid fill behind
-                // the opening list on systems without a material behind it.
-                winrt::Windows::UI::Color underlay{};
-                if (!acrylic) {
-                    underlay = {255, static_cast<std::uint8_t>(t.background >> 16),
-                                static_cast<std::uint8_t>(t.background >> 8), static_cast<std::uint8_t>(t.background)};
-                }
-                window.composition_target().set_background(underlay);
-                const COLORREF border = RGB(t.border >> 16, t.border >> 8, t.border);
-                (void)DwmSetWindowAttribute(window.hwnd(), DWMWA_BORDER_COLOR, &border, sizeof(border));
+                auto& target = window.composition_target();
+                target.set_background({0, 0, 0, 0});
+                if (reveal) { reveal->prepare(window, t, contrast); }
+                else { target.canvas().Clip(nullptr); }
+                material(window, t, contrast, static_cast<bool>(reveal));
             }
         });
     }

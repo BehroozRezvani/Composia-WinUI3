@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Open dropdowns with the frame and rows together, using WinUI's 250 ms split.
+  Hosted lists with scrolling, separators or custom content open immediately.
+
 - Begin menu labels at the edge until a row is checked.
 - Keep the highlight in menus and suggestions as far from the top and the bottom as from the sides.
   This needs a Composia with `verticalPadding`. Applying a theme to a button menu then closes it, as for a dropdown.
