@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Style controls in child panes without changing the title bar.
+- Build the WinUI 3 overlay from its checkout. Use the same Composia revision
+  for CMake and vcpkg so both support independent dropdown padding.
 
 - Keep dropdown text smoothing stable during the transition to acrylic.
 - Keep the window material and current selection when an app supplies a popup painter.

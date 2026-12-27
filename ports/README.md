@@ -9,11 +9,12 @@ overlay first. Update any explicit `find_package(Composia ...)` request to
 Composia with FetchContent or `add_subdirectory`, use the
 [source instructions](../README.md#installation) instead.
 
-From your app's directory, get the overlay and add the theme to your
-`vcpkg.json` dependencies.
+The overlay builds the theme from its containing checkout. From your app's
+directory, place that checkout under `vendor` and add the dependency to
+`vcpkg.json`. Skip the clone if you already have a local checkout.
 
 ```powershell
-git clone --depth 1 --branch v0.1.0 https://github.com/BehroozRezvani/Composia-WinUI3.git vendor/Composia-WinUI3
+git clone --depth 1 https://github.com/BehroozRezvani/Composia-WinUI3.git vendor/Composia-WinUI3
 ```
 
 ```json

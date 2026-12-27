@@ -1,7 +1,6 @@
 vcpkg_check_linkage(ONLY_STATIC_LIBRARY)
-vcpkg_from_git(OUT_SOURCE_PATH source
-    URL https://github.com/BehroozRezvani/Composia-WinUI3.git
-    REF 0dc7bcf582a5764faa438b783784c80e796fde5d)
+# Build the checkout containing this overlay. Bump the port version when its sources change.
+get_filename_component(source "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 
 find_program(clang_cl clang-cl HINTS "$ENV{VSINSTALLDIR}/VC/Tools/Llvm/x64/bin" "$ENV{ProgramFiles}/LLVM/bin" REQUIRED)
 vcpkg_cmake_configure(SOURCE_PATH "${source}"
