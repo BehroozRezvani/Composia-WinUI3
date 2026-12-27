@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <utility>
 
 namespace composia::winui3 {
 namespace detail {
@@ -150,12 +151,24 @@ controls::List::RowRenderer rows(const controls::List& list, const Theme& theme,
 }
 }
 
+namespace {
+// Older 0.4 SDKs can only paint above children through the scrollbar.
+void set_focus_renderer(auto& view, controls::Control::Renderer paint) {
+    if constexpr (requires { view.set_overlay_renderer({}); }) {
+        view.set_renderer({});
+        view.set_overlay_renderer(std::move(paint));
+    } else {
+        view.set_renderer(std::move(paint));
+    }
+}
+}
+
 void Theme::apply(controls::ScrollView& view) const {
     view.set_tokens(tokens_);
     const auto focus = [list = dynamic_cast<const controls::List*>(&view)](const detail::Paint& p) {
         return p.state.focusVisible && (!list || !list->current());
     };
-    view.set_renderer([&view, dark = dark_, contrast = contrast_, focus, outlined = false]
+    set_focus_renderer(view, [&view, dark = dark_, contrast = contrast_, focus, outlined = false]
         (ScopedSurfaceDraw& draw, const controls::Control&, controls::State s, const controls::StyleTokens& t) mutable {
         const detail::Paint p{draw, t, s, dark, contrast};
         const bool show = focus(p);
@@ -197,7 +210,7 @@ void Theme::apply(controls::ScrollView& view) const {
                                           : layout::Rect{0, b.height - 9, b.width, 9});
             }, frame.moving ? 16 : static_cast<int>(std::ceil(hold)));
         }
-        // This pass runs above the content even when the thumb has faded.
+        // Paint the cue under the thumb so it still shows the scroll position.
         if (focus(p)) { p.focus(detail::bounds(view)); }
         if (alpha <= 0) { return; }
         if (expand > 0) {

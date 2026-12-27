@@ -1073,16 +1073,27 @@ void picker_scale(Application&) {
 
 void keyboard_focus(Application& app) {
     const Theme theme{Appearance{.animations = false}};
-    auto check = [&](const std::shared_ptr<ui::ScrollView>& view) {
+    auto check = [&](const auto& view) {
         ElementWindow window(app, L"Focus", 200, 100, view);
         theme.apply(window);
         auto& tree = window.elements();
         tree.set_viewport({180, 96});
-        auto idle = pixel(app, tree, 70, 1);
+        const auto idle = pixel(app, tree, 70, 1);
         tree.focus(view.get());
         SendMessageW(window.hwnd(), WM_KEYDOWN, VK_SHIFT, 0);
         require(view->focus_visible() && pixel(app, tree, 70, 1) != idle,
                 "Keyboard focus is invisible on a scroll view or unselected list");
+        if constexpr (requires { view->set_overlay_renderer({}); }) {
+            if (view->scroll_limit() == 0) { return; }
+            view->set_scrollbar(false);
+            require(pixel(app, tree, 70, 1) != idle, "Hiding the scrollbar hid the focus ring");
+            view->set_scrollbar(true);
+            tree.set_viewport({180, 400});
+            require(pixel(app, tree, 70, 1) != idle && view->scroll_limit() == 0,
+                    "The focus ring disappeared when the content fit");
+            tree.focus(nullptr);
+            require(pixel(app, tree, 70, 1) == idle, "The scroll view kept its focus ring after losing focus");
+        }
     };
     auto view = std::make_shared<ui::ScrollView>(L"Messages");
     auto content = std::make_shared<Panel>([](ScopedSurfaceDraw& draw, layout::Size size) {
