@@ -1026,6 +1026,26 @@ void progress_size(Application&) {
 #endif
 }
 
+void disabled_rich_text(Application& app) {
+    [&]<class Options>(Options options) {
+        if constexpr (requires { options.richText; }) {
+            options.richText = true;
+            auto box = std::make_shared<TextBox>(options);
+            box->set_rtf(R"({\rtf1\ansi{\colortbl;\red255\green0\blue0;}\cf1\fs36\b WWW})");
+            Theme{Appearance{.dark = true}}.apply(*box);
+            box->set_enabled(false);
+            ElementTree tree(box);
+            tree.set_viewport({170, 52});
+            const auto ink = pixel(app, tree, 7, 6, 96, 85, 39);
+            require((ink >> 16) > (ink & 255) + 30 && (ink >> 16) < 250,
+                    "Disabled rich text should retain its color at reduced opacity");
+            Theme{Appearance{.highContrast = true, .colors = {.grayText = 0x00ff00}}}.apply(*box);
+            const auto rich = pixel(app, tree, 7, 6, 96, 85, 39);
+            require((rich >> 16) > (rich & 255) + 30, "Disabled rich content became a single color mask");
+        }
+    }(TextBox::Options{.name = L"Preview"});
+}
+
 void child_window(Application& app) {
     ElementWindow owner(app, L"Owner", 240, 160, std::make_shared<Element>());
     auto button = std::make_shared<ui::Button>(L"Apply", [] {});
@@ -1088,6 +1108,7 @@ int main(int argc, char** argv) try {
     switch_drag(app);
     choice_inset(app);
     progress_size(app);
+    disabled_rich_text(app);
     child_window(app);
     whole_tree(app);
     app.close();
