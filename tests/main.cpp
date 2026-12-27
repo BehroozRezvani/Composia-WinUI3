@@ -510,7 +510,7 @@ void dropdown_frame(Application& app, const std::shared_ptr<Field>& field) {
         tree.update_layout();
         constexpr bool separate = requires(typename Field::PopupPresentation p) { p.verticalPadding; };
         constexpr float left = separate ? 20 : 15, right = separate ? 140 : 145;
-        constexpr float edge = separate ? 6 : 5;
+        constexpr float edge = 5;
         for (bool dark : {false, true}) {
             Theme theme{Appearance{.dark = dark, .animations = false, .accent = 0x734da0}};
             theme.apply(*field);
@@ -518,6 +518,9 @@ void dropdown_frame(Application& app, const std::shared_ptr<Field>& field) {
                 field->set_selected(row);
                 require(field->open(), "The themed dropdown did not open");
                 const auto box = field->popup().viewport_bounds();
+                const auto frame = field->popup().parent()->viewport_bounds();
+                require(frame.height == 121 && frame.width == right - left && box.y == frame.y + edge,
+                        "The popup needs five DIPs above and below its three 37 DIP rows");
                 const float top = box.y - edge;
                 require(box.x == 20 && box.width == 120 && box.height == 111 &&
                         top == 98.f - edge - 37 * row, "The opening row did not line up with the trigger");
@@ -858,7 +861,7 @@ void detached_edges(Application& app, const std::shared_ptr<Field>& field) {
             require(popup && GetWindowRect(popup->hwnd(), &popupBounds) && GetWindowRect(owner.hwnd(), &outer),
                     "Expected a detached popup");
             const auto size = popup->client_bounds();
-            require(std::abs(size.width - 120) <= 1 && std::abs(size.height - 123) <= 1,
+            require(std::abs(size.width - 120) <= 1 && std::abs(size.height - 121) <= 1,
                     "The popup should match the field width and give its rows vertical margins");
             require(popupBounds.left >= work.left && popupBounds.top >= work.top &&
                     popupBounds.right <= work.right && popupBounds.bottom <= work.bottom,

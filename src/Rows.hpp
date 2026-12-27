@@ -12,7 +12,7 @@ struct DropdownMetrics {
     template<class Picker>
     static constexpr bool independent = requires(typename Picker::PopupPresentation p) { p.verticalPadding; };
     static constexpr float padding = independent<controls::Picker> ? 0.f : 5.f;
-    static constexpr float verticalPadding = 6, rowHeight = 37;
+    static constexpr float verticalPadding = 5, rowHeight = 37;
     static constexpr float inset = 6 - padding, label = 18 - padding;
     static constexpr float frameRadius(float rowRadius) { return rowRadius + 4; }
 };
