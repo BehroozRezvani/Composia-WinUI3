@@ -948,6 +948,46 @@ void detached_edges(Application& app, const std::shared_ptr<Field>& field) {
     }
 }
 
+void switch_drag(Application& app) {
+    [&]<class Toggle>(std::shared_ptr<Toggle> box) {
+        if constexpr (requires { box->drag_position(); }) {
+            using Kind = PointerEvent::Kind;
+            const Theme theme{Appearance{.dark = true, .animations = false}};
+            theme.apply(*box, winui3::ToggleStyle::toggleSwitch);
+            ElementTree tree(box);
+            tree.set_viewport({96, 32});
+            tree.focus(box.get());
+            int changes{};
+            auto changed = box->on_change([&](bool) { ++changes; });
+            auto send = [&](Kind kind, float x) {
+                tree.pointer({kind, {x, 16}, PointerEvent::Button::left});
+            };
+            send(Kind::down, 30);
+            const auto before = pixel(app, tree, 10, 16);
+            send(Kind::move, 10);
+            require(box->drag_position() == 0 && box->checked() && !changes &&
+                    pixel(app, tree, 10, 16) != before,
+                    "Drag should move the switch thumb without committing");
+            tree.key({VK_ESCAPE, true});
+            send(Kind::up, 10);
+            require(!box->drag_position() && box->checked() && !changes, "Escape committed a switch drag");
+            send(Kind::down, 30);
+            send(Kind::move, 10);
+            send(Kind::up, -5);
+            require(!box->checked() && changes == 1, "A captured drag outside the switch was lost");
+            send(Kind::down, 10);
+            send(Kind::move, 30);
+            send(Kind::up, 10);
+            require(!box->checked() && changes == 1, "Dragging back toggled the switch");
+            theme.apply(*box);
+            send(Kind::down, 10);
+            send(Kind::move, 30);
+            require(!box->drag_position(), "A checkbox kept the switch gesture");
+            send(Kind::up, 30);
+        }
+    }(std::make_shared<ui::Toggle>(L"Updates", true));
+}
+
 void child_window(Application& app) {
     ElementWindow owner(app, L"Owner", 240, 160, std::make_shared<Element>());
     auto button = std::make_shared<ui::Button>(L"Apply", [] {});
@@ -1007,6 +1047,7 @@ int main(int argc, char** argv) try {
     scrollbars(app);
     rows(app);
     popups(app);
+    switch_drag(app);
     child_window(app);
     whole_tree(app);
     app.close();

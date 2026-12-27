@@ -7,6 +7,12 @@ namespace composia::winui3 {
 namespace {
 using namespace detail;
 enum class Choice { box, track, radio };
+constexpr float switchTravel = 20;
+
+std::optional<float> preview(const auto& toggle) {
+    if constexpr (requires { toggle.drag_position(); }) { return toggle.drag_position(); }
+    return {};
+}
 
 Brush contrast_choice(const Paint& p, Choice kind, Rect box, float radius, std::uint32_t window) {
     const auto& t = p.t;
@@ -83,11 +89,13 @@ void choice(controls::Control& control, const Theme& theme, Choice kind, std::ui
             }
         } else if (track) {
             const bool pressed = s.pressed && !s.disabled;
-            const float travel = position.to(frame, s.selected ? 1.f : 0.f);
+            const auto drag = preview(static_cast<const controls::Toggle&>(c));
+            if (drag) { position = Transition{*drag}; }
+            const float travel = drag ? *drag : position.to(frame, s.selected ? 1.f : 0.f);
             const float size = height.to(frame, pressed || (s.hovered && !s.disabled) ? 14.f : 12.f, faster);
             const float extra = stretch.to(frame, pressed ? 3.f : 0.f, faster);
             const float width = size + extra;
-            const float x = std::lerp(10 + extra / 2, 30 - extra / 2, travel);
+            const float x = std::lerp(10 + extra / 2, 10 + switchTravel - extra / 2, travel);
             p.fill({x - width / 2, y - size / 2, width, size}, 7, ink);
         } else {
             const float target = !s.selected ? 0 : s.disabled ? 14 : s.pressed ? 10 : s.hovered ? 14 : 12;
@@ -105,7 +113,11 @@ void choice(controls::Control& control, const Theme& theme, Choice kind, std::ui
 
 void Theme::apply(controls::Toggle& toggle, ToggleStyle style) const {
     toggle.set_tokens(tokens_);
-    choice(toggle, *this, style == ToggleStyle::toggleSwitch ? Choice::track : Choice::box, window_);
+    const bool track = style == ToggleStyle::toggleSwitch;
+    [](auto& control, float travel) {
+        if constexpr (requires { control.set_drag_travel(travel); }) { control.set_drag_travel(travel); }
+    }(toggle, track ? switchTravel : 0.f);
+    choice(toggle, *this, track ? Choice::track : Choice::box, window_);
 }
 
 void Theme::apply(controls::RadioGroup& group) const {
