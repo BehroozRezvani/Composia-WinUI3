@@ -1006,6 +1006,26 @@ void choice_inset(Application&) {
     }
 }
 
+void progress_size(Application&) {
+#if __has_include(<composia/Progress.hpp>)
+    []<class Progress>(std::shared_ptr<Progress> bar) {
+        if constexpr (requires { bar->set_label_measure({}); }) {
+            auto stack = std::make_shared<Element>(ElementLayout{ElementLayout::Kind::stack});
+            stack->add(bar);
+            ElementTree tree(stack);
+            tree.set_viewport({200, 100});
+            Theme theme{Appearance{}};
+            theme.apply(*bar, winui3::ProgressStyle::ring);
+            tree.update_layout();
+            require(bar->bounds().height >= 32, "A default ring was too small to see");
+            theme.apply(*bar);
+            tree.update_layout();
+            require(bar->bounds().height == 4, "The bar retained a ring's height");
+        }
+    }(std::make_shared<ui::Progress>(L"Copy", 0, 100, 50));
+#endif
+}
+
 void child_window(Application& app) {
     ElementWindow owner(app, L"Owner", 240, 160, std::make_shared<Element>());
     auto button = std::make_shared<ui::Button>(L"Apply", [] {});
@@ -1067,6 +1087,7 @@ int main(int argc, char** argv) try {
     popups(app);
     switch_drag(app);
     choice_inset(app);
+    progress_size(app);
     child_window(app);
     whole_tree(app);
     app.close();
