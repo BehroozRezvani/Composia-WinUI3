@@ -2,12 +2,11 @@
 
 ## Unreleased
 
+- Blend the dropdown background into acrylic after the rows are visible.
 - Match the dropdown width to its field and leave six DIPs above and below
   the rows on Composia versions with separate vertical padding.
-
 - Open dropdowns with the frame and rows together, using WinUI's 250 ms split.
   Hosted lists with scrolling, separators or custom content open immediately.
-
 - Begin menu labels at the edge until a row is checked.
 - Keep the highlight in menus and suggestions as far from the top and the bottom as from the sides.
   This needs a Composia with `verticalPadding`. Applying a theme to a button menu then closes it, as for a dropdown.

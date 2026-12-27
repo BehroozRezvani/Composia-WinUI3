@@ -100,7 +100,7 @@ struct HostedOpening {
     }
 };
 
-void material(auto& window, const StyleTokens& t, bool contrast, bool opening) {
+bool material(auto& window, const StyleTokens& t, bool contrast, bool opening) {
     // The system backdrop, border and shadow belong to the whole HWND. While
     // the compositor clips the popup, draw its background on the same canvas
     // as the rows. Restore the native material once the reveal has completed.
@@ -115,6 +115,7 @@ void material(auto& window, const StyleTokens& t, bool contrast, bool opening) {
     (void)DwmSetWindowAttribute(window.hwnd(), DWMWA_BORDER_COLOR, &border, sizeof(border));
     const MARGINS margins{0, 0, 0, opening ? 0 : 1};
     (void)DwmExtendFrameIntoClientArea(window.hwnd(), &margins);
+    return acrylic;
 }
 
 struct Opening : Reveal {
@@ -126,6 +127,42 @@ struct Opening : Reveal {
         StyleTokens tokens;
         bool contrast;
         Connection closed, destroyed;
+        composition::SpriteVisual fallback{nullptr};
+
+        void finish() {
+            if (!window) { return; }
+            window->composition_target().canvas().Clip(nullptr);
+            if (!material(*window, tokens, contrast, false) || !window) { return; }
+
+            // WinUI AcrylicBrush crossfades from the fallback color. Blend only
+            // the backing layer so the text and selection stay fully opaque.
+            const auto& root = window->composition_target().root();
+            const auto compositor = root.Compositor();
+            const auto rgb = tokens.background;
+            fallback = compositor.CreateSpriteVisual();
+            fallback.RelativeSizeAdjustment({1, 1});
+            fallback.Brush(compositor.CreateColorBrush({255, static_cast<std::uint8_t>(rgb >> 16),
+                static_cast<std::uint8_t>(rgb >> 8), static_cast<std::uint8_t>(rgb)}));
+            const auto fade = compositor.CreateScalarKeyFrameAnimation();
+            fade.InsertKeyFrame(0, 1);
+            fade.InsertKeyFrame(1, 0, compositor.CreateCubicBezierEasingFunction({.5f, 0}, {0, .9f}));
+            fade.Duration(std::chrono::milliseconds{fast});
+            fallback.StartAnimation(L"Opacity", fade);
+            root.Children().InsertAtBottom(fallback);
+        }
+
+        // Reopening from a close handler can replace this presentation
+        // before the popup gets to our own close notification.
+        ~Presentation() { cancel(); }
+
+        void cancel() noexcept {
+            window = nullptr;
+            try {
+                if (auto layer = std::exchange(fallback, nullptr)) {
+                    if (auto parent = layer.Parent()) { parent.Children().Remove(layer); }
+                }
+            } catch (...) { LOG_CAUGHT_EXCEPTION(); }
+        }
     };
     std::shared_ptr<Presentation> presentation;
 
@@ -141,12 +178,9 @@ struct Opening : Reveal {
         presentation->tokens = t;
         presentation->contrast = contrast;
         const auto weak = std::weak_ptr{presentation};
-        presentation->closed = window.on_closed([weak](auto) {
-            if (auto p = weak.lock()) { p->window = nullptr; }
-        });
-        presentation->destroyed = window.on_destroy([weak] {
-            if (auto p = weak.lock()) { p->window = nullptr; }
-        });
+        const auto cancel = [weak](auto...) { if (auto p = weak.lock()) { p->cancel(); } };
+        presentation->closed = window.on_closed(cancel);
+        presentation->destroyed = window.on_destroy(cancel);
     }
 
     void start(const controls::List& list) {
@@ -177,10 +211,7 @@ struct Opening : Reveal {
             try {
                 queue.TryEnqueue([weak]() noexcept {
                     try {
-                        const auto p = weak.lock();
-                        if (!p || !p->window) { return; }
-                        p->window->composition_target().canvas().Clip(nullptr);
-                        material(*p->window, p->tokens, p->contrast, false);
+                        if (auto p = weak.lock()) { p->finish(); }
                     } catch (...) { LOG_CAUGHT_EXCEPTION(); }
                 });
             } catch (...) { LOG_CAUGHT_EXCEPTION(); }

@@ -740,6 +740,7 @@ void detached_dropdown(Application& app, const std::shared_ptr<Field>& field) {
         UpdateWindow(window.hwnd());
         require(window.focus_element(*field), "The trigger did not take focus");
         enum class Mode { cancel, reduced, contrast, reopen };
+        bool acrylic{};
         for (auto mode : {Mode::cancel, Mode::reduced, Mode::contrast, Mode::reopen}) {
             const bool enabled = mode != Mode::reduced;
             Theme{Appearance{.highContrast = mode == Mode::contrast, .animations = enabled}}.apply(*field);
@@ -748,17 +749,30 @@ void detached_dropdown(Application& app, const std::shared_ptr<Field>& field) {
             auto* popup = field->popup_window();
             require(popup && popup->is_open(), "No popup window");
             const auto& canvas = popup->composition_target().canvas();
+            const auto layers = popup->composition_target().root().Children();
+            const auto initialLayers = layers.Count();
+            DWM_SYSTEMBACKDROP_TYPE material{};
+            const auto backdrop = [&] {
+                return SUCCEEDED(DwmGetWindowAttribute(popup->hwnd(), DWMWA_SYSTEMBACKDROP_TYPE,
+                                                       &material, sizeof(material))) && material == DWMSBT_TRANSIENTWINDOW;
+            };
+            if (enabled) { require(!backdrop(), "The full-size acrylic was visible before the rows"); }
+            else { acrylic = backdrop(); }
             require(static_cast<bool>(canvas.Clip()) == enabled, "The popup ignored the motion preference");
             if (enabled && GetTickCount64() - before < 100) {
                 const auto clip = canvas.Clip();
                 require(clip.TryGetAnimationController(L"TopInset") && clip.TryGetAnimationController(L"BottomInset"),
                         "The compositor did not animate both sides of the opening selection");
             }
+            Connection reopen;
             if (mode == Mode::reopen) {
                 // Reuse the same theme and HWND, then finish the first reveal
                 // while the second one still owns the canvas.
                 const auto first = canvas.Clip();
                 field->close();
+                // The app may reopen from an earlier close listener, before
+                // the theme receives the notification for this presentation.
+                reopen = popup->on_closed([&](auto) { field->open(); });
                 require(field->open() && field->popup_window() == popup && canvas.Clip() && canvas.Clip() != first,
                         "Reopening did not replace the earlier reveal");
                 const auto current = canvas.Clip();
@@ -778,14 +792,33 @@ void detached_dropdown(Application& app, const std::shared_ptr<Field>& field) {
             }
             if (mode == Mode::contrast || mode == Mode::reopen) {
                 wait_for([&] { return !canvas.Clip(); }, "The popup did not finish its reveal");
+                if (acrylic && mode == Mode::reopen) {
+                    require(backdrop(), "The popup did not restore acrylic");
+                    require(layers.Count() == initialLayers + 1, "The fallback color switched to acrylic in one frame");
+                }
+                if (mode == Mode::contrast) {
+                    require(!backdrop() && layers.Count() == initialLayers, "The contrast theme blended its background");
+                }
                 COLORREF border{};
                 if (SUCCEEDED(DwmGetWindowAttribute(popup->hwnd(), DWMWA_BORDER_COLOR, &border, sizeof(border)))) {
                     require(border != DWMWA_COLOR_NONE, "The dropdown did not restore its window border");
                 }
             }
+            if (mode == Mode::reopen) {
+                field->close();
+                reopen.disconnect();
+                require(field->expanded() && canvas.Clip() && layers.Count() == initialLayers,
+                        "Opening during close kept the previous acrylic layer");
+                wait_for([&] { return !canvas.Clip(); }, "The reopened dropdown never finished revealing");
+                Theme{Appearance{.dark = true}}.apply(*field);
+                require(!field->expanded() && layers.Count() == initialLayers,
+                        "Changing the theme left the old acrylic layer behind");
+                require(field->open(), "The restyled dropdown did not reopen");
+            }
             SendMessageW(window.hwnd(), WM_KEYDOWN, VK_DOWN, 0);
             SendMessageW(window.hwnd(), WM_KEYDOWN, VK_ESCAPE, 0);
             require(!field->expanded() && field->selected() == 1, "Escape during reveal committed a preview");
+            require(layers.Count() == initialLayers, "Closing the popup left a backdrop layer behind");
         }
     }
 }
