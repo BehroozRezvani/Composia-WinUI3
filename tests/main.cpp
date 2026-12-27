@@ -357,7 +357,8 @@ void scrollbars(Application& app) {
         tree.set_background(0xffffff);
         tree.set_viewport({100, 100});
         auto thumb = [&](float across) { return pixel(app, tree, vertical ? across : 10, vertical ? 10 : across); };
-        require(thumb(97) == 0xffffff, "An idle scrollbar stayed visible");
+        const bool autoHide = winui3::detail::auto_hide_scrollbars();
+        require((thumb(97) == 0xffffff) == autoHide, "The idle scrollbar ignored the Windows preference");
         tree.pointer({PointerEvent::Kind::move, vertical ? layout::Point{96, 10} : layout::Point{10, 96}});
         (void)tree.take_dirty_bounds();
         require(thumb(94) == 0xffffff, "The scrollbar expanded in a single frame");
@@ -366,7 +367,7 @@ void scrollbars(Application& app) {
             next_frame(tree);
             require(GetTickCount64() < deadline, "Scrollbar did not expand");
         } while (thumb(94) == 0xffffff);
-        if (vertical) {
+        if (vertical && autoHide) {
             // Hold the pointer still longer than the hide delay, without any paints.
             Theme{Appearance{}}.apply(*view);
             require(thumb(97) != 0xffffff, "The hovered scrollbar disappeared");

@@ -22,6 +22,8 @@ struct RowMetrics {
     static constexpr float inset = 4, gap = 2;
     static constexpr float popupPadding = inset - gap;
 };
+bool auto_hide_scrollbars() noexcept;
+
 struct Reveal {
     float top{}, bottom{}; // Hidden DIPs from each edge of a hosted list.
     bool resetMarkers{};
