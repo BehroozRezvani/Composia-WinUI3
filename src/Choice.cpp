@@ -50,7 +50,8 @@ Brush contrast_choice(const Paint& p, Choice kind, Rect box, float radius, std::
 
 void choice(controls::Control& control, const Theme& theme, Choice kind, std::uint32_t window) {
     const float left = kind == Choice::track ? 52 : 28;
-    auto label = Label::attach(control, theme.tokens().fontSize, left);
+    constexpr float right = 4; // Clear the inner focus stroke at the measured width.
+    auto label = Label::attach(control, theme.tokens().fontSize, left + right);
     control.set_renderer([&control, kind, window, left, dark = theme.dark(), contrast = theme.high_contrast(), label,
                           motion = Motion{theme.animations()}, position = Transition{}, height = Transition{}, stretch = Transition{}]
         (ScopedSurfaceDraw& draw, const controls::Control& c, State s, const StyleTokens& t) mutable {
@@ -105,7 +106,7 @@ void choice(controls::Control& control, const Theme& theme, Choice kind, std::ui
         if (frame.moving) {
             motion.request([&control, left] { control.invalidate({0, 0, left, control.bounds().height}); });
         }
-        label->paint(draw, c.name(), t.fontSize, {left, 0, r.width - left, r.height}, p.text());
+        label->paint(draw, c.name(), t.fontSize, {left, 0, r.width - left - right, r.height}, p.text());
         p.focus(r);
     });
 }

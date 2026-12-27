@@ -988,6 +988,24 @@ void switch_drag(Application& app) {
     }(std::make_shared<ui::Toggle>(L"Updates", true));
 }
 
+void choice_inset(Application&) {
+    const Theme theme{Appearance{}};
+    auto label = std::make_shared<ui::Button>(L"Download the selected files", [] {});
+    auto choice = std::make_shared<ui::Toggle>(std::wstring{label->name()});
+    theme.apply(*label);
+    theme.apply(*choice);
+    ElementTree buttons(label), choices(choice);
+    buttons.set_viewport({600, 60});
+    choices.set_viewport({600, 60});
+    buttons.update_layout();
+    choices.update_layout();
+    if (label->desired_size().width > 96) {
+        // The checkbox starts 28 DIPs in and needs four for the focus stroke.
+        require(choice->desired_size().width >= label->desired_size().width + 8,
+                "A tight checkbox label collided with the focus stroke");
+    }
+}
+
 void child_window(Application& app) {
     ElementWindow owner(app, L"Owner", 240, 160, std::make_shared<Element>());
     auto button = std::make_shared<ui::Button>(L"Apply", [] {});
@@ -1048,6 +1066,7 @@ int main(int argc, char** argv) try {
     rows(app);
     popups(app);
     switch_drag(app);
+    choice_inset(app);
     child_window(app);
     whole_tree(app);
     app.close();
