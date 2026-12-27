@@ -13,7 +13,7 @@ include(FetchContent)
 
 FetchContent_Declare(ComposiaWinUI3
     GIT_REPOSITORY https://github.com/BehroozRezvani/Composia-WinUI3.git
-    GIT_TAG v0.1.1)
+    GIT_TAG v0.1.2)
 FetchContent_MakeAvailable(ComposiaWinUI3)
 
 target_link_libraries(my_app PRIVATE Composia::WinUI3)
@@ -44,7 +44,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 include(FetchContent)
 FetchContent_Declare(ComposiaWinUI3
     GIT_REPOSITORY https://github.com/BehroozRezvani/Composia-WinUI3.git
-    GIT_TAG v0.1.1)
+    GIT_TAG v0.1.2)
 FetchContent_MakeAvailable(ComposiaWinUI3)
 
 add_executable(my_app WIN32 main.cpp ${COMPOSIA_MANIFEST})
@@ -107,8 +107,9 @@ For a primary action, use `theme.apply(*save, look::ButtonStyle::accent)`.
 Set any preferred text box size after applying the theme. Give large menus
 enough room for scaled text by increasing the maximum popup height.
 
-When a scroll view has no scrollbar, leave its edges clear so opaque
-content does not cover the keyboard focus ring.
+For focus cues above opaque content, use a Composia SDK with
+`ScrollView::set_overlay_renderer`. With older SDKs, leave the edges
+clear when no scrollbar is visible.
 
 Progress rings request at least 32 DIPs. To use a smaller ring, call
 `set_label_measure({})` on the control after applying the theme.
