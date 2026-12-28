@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.1.3 - 2026-12-28
 
 - Keep the focus ring of the current row above opaque content in the row. This needs a Composia
   whose `set_row_renderer` takes a second renderer. A row renderer of your own replaces the ring too.
+- Use Composia `5e661f0` for CMake and vcpkg. Dropdowns opened with a key show their focus ring at
+  once. If you provide your own SDK, update it to that revision, then rebuild the theme and your app.
 
 ## 0.1.2 - 2026-12-27
 
