@@ -425,7 +425,7 @@ void rows(Application& app) {
     list->select(0);
     require(pixel(app, tree, 5, 16) == theme.tokens().accent, "New rows inherited an old marker transition");
     // AutoSuggest can replace its results while the first label stays the same.
-    list->set_row_renderer(winui3::detail::rows(*list, theme));
+    winui3::detail::set_rows(*list, winui3::detail::rows(*list, theme));
     require(pixel(app, tree, 5, 16) == theme.tokens().accent, "The suggestion marker is missing");
     list->set_items(ui::Items::strings({L"One"}));
     require(pixel(app, tree, 5, 16) != theme.tokens().accent, "The old suggestion stayed marked");
@@ -463,7 +463,7 @@ void rows(Application& app) {
         night.apply(*open);
         std::shared_ptr<Element> root = open;
         if (!alone) {
-            open->set_row_renderer(winui3::detail::rows(*open, night)); // As a popup, which only reads its list
+            winui3::detail::set_rows(*open, winui3::detail::rows(*open, night)); // As a popup, which only reads its list
             root = std::make_shared<Element>();
             root->add(open);
         }
@@ -1096,14 +1096,46 @@ void keyboard_focus(Application& app) {
         }
     };
     auto view = std::make_shared<ui::ScrollView>(L"Messages");
-    auto content = std::make_shared<Panel>([](ScopedSurfaceDraw& draw, layout::Size size) {
-        draw.context()->FillRectangle({0, 0, size.width, size.height}, draw.solid_brush(0x404040));
-    });
+    const auto opaque = [] {
+        return std::make_shared<Panel>([](ScopedSurfaceDraw& draw, layout::Size size) {
+            draw.context()->FillRectangle({0, 0, size.width, size.height}, draw.solid_brush(0x404040));
+        });
+    };
+    auto content = opaque();
     content->set_preferred_size({180, 300});
     view->set_content(content);
     check(view);
     check(std::make_shared<ui::List>(L"Empty", ui::Items::strings({})));
     check(std::make_shared<ui::List>(L"Files", ui::Items::strings({L"London"})));
+    // An app can fill the rows with opaque content. The ring of the current row goes above it.
+    auto items = ui::Items::strings({L"London", L"Paris"});
+    items.content = [opaque](std::size_t) { return opaque(); };
+    [&](const auto& list) {
+        ElementWindow window(app, L"Rows", 200, 100, list);
+        theme.apply(window);
+        auto& tree = window.elements();
+        tree.set_viewport({180, 96});
+        tree.focus(list.get());
+        SendMessageW(window.hwnd(), WM_KEYDOWN, VK_HOME, 0);
+        require(list->focus_visible() && list->current() == 0, "The first row did not become current");
+        if constexpr (requires { list->set_row_renderer({}, {}); }) {
+            require(pixel(app, tree, 70, 3) == theme.tokens().focus && pixel(app, tree, 70, 16) == 0x404040,
+                    "The content of a row hid its focus ring");
+            SendMessageW(window.hwnd(), WM_KEYDOWN, VK_DOWN, 0);
+            require(pixel(app, tree, 70, 3) == 0x404040 && pixel(app, tree, 70, 35) == theme.tokens().focus,
+                    "The focus ring did not follow the current row");
+        }
+        list->set_items(ui::Items::strings({L"London"}));
+        SendMessageW(window.hwnd(), WM_KEYDOWN, VK_HOME, 0);
+        require(pixel(app, tree, 70, 3) == theme.tokens().focus, "A row without content lost its focus ring");
+        // A dropdown that opens shows its rows only in the opened part.
+        const auto reveal = std::make_shared<winui3::detail::Reveal>();
+        winui3::detail::set_rows(*list, winui3::detail::rows(*list, theme, true, {}, reveal));
+        require(pixel(app, tree, 70, 3) == theme.tokens().focus, "A dropdown's row has no focus ring");
+        reveal->top = 16;
+        require(pixel(app, tree, 70, 3) != theme.tokens().focus && pixel(app, tree, 70, 29) == theme.tokens().focus,
+                "The focus ring showed outside the opened part of a dropdown");
+    }(std::make_shared<ui::List>(L"Cities", items, 32.f, 96.f));
 }
 
 void child_window(Application& app) {

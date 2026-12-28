@@ -28,7 +28,22 @@ struct Reveal {
     float top{}, bottom{}; // Hidden DIPs from each edge of a hosted list.
     bool resetMarkers{};
 };
+// The focus ring is apart from the rest of a row, as it goes above the content that an app puts in the row.
+struct RowPainters {
+    controls::List::RowRenderer row, focus;
+};
 // Repaint damages a part of the list, in its own DIPs. Without one, that goes through the parent of the list.
-controls::List::RowRenderer rows(const controls::List&, const Theme&, bool framedDropdown = false,
-                                 std::function<void(layout::Rect)> repaint = {}, std::shared_ptr<Reveal> = {});
+RowPainters rows(const controls::List&, const Theme&, bool framedDropdown = false,
+                 std::function<void(layout::Rect)> repaint = {}, std::shared_ptr<Reveal> = {});
+// Older 0.4 SDKs draw a row only behind its content.
+void set_rows(auto& control, RowPainters painters) {
+    if constexpr (requires { control.set_row_renderer(painters.row, painters.focus); }) {
+        control.set_row_renderer(std::move(painters.row), std::move(painters.focus));
+    } else {
+        control.set_row_renderer([painters = std::move(painters)](auto&&... row) {
+            painters.row(row...);
+            painters.focus(row...);
+        });
+    }
+}
 }

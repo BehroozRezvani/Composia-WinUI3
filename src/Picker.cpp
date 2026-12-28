@@ -254,7 +254,7 @@ void popup_look(Picker& picker, const Theme& theme, StyleTokens t, bool menu) {
         if (hosted || dynamic_cast<const controls::StyleScope*>(list.parent())) { return; }
         frame({draw, t, s, dark, contrast}, bounds(list));
     });
-    picker.set_row_renderer(rows(picker.popup(), theme, framed, {}, reveal));
+    set_rows(picker, rows(picker.popup(), theme, framed, {}, reveal));
     if constexpr (requires { typename Picker::PopupPresentation; }) {
         // Scale the 20 DIP body line while keeping vertical insets fixed.
         const float line = std::ceil(t.fontSize * 20 / 14);
@@ -355,13 +355,13 @@ void Theme::apply(controls::Picker& picker) const {
 
 void Theme::apply(controls::ContextMenu& menu) const {
     menu.set_tokens(popup_tokens(*this));
-    menu.set_row_renderer(rows(menu.list(), *this));
+    set_rows(menu, rows(menu.list(), *this));
     pad_popup(menu);
 }
 
 void Theme::apply(controls::AutoSuggest& suggestions) const {
     suggestions.set_tokens(popup_tokens(*this));
-    suggestions.set_row_renderer(rows(suggestions.popup(), *this));
+    set_rows(suggestions, rows(suggestions.popup(), *this));
     pad_popup(suggestions);
 }
 

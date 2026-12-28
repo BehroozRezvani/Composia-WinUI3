@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Keep the focus ring of the current row above opaque content in the row. This needs a Composia
+  whose `set_row_renderer` takes a second renderer. A row renderer of your own replaces the ring too.
+
 ## 0.1.2 - 2026-12-27
 
 - Keep the viewport focus ring above opaque content when the scrollbar

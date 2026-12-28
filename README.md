@@ -108,8 +108,9 @@ Set any preferred text box size after applying the theme. Give large menus
 enough room for scaled text by increasing the maximum popup height.
 
 For focus cues above opaque content, use a Composia SDK with
-`ScrollView::set_overlay_renderer`. With older SDKs, leave the edges
-clear when no scrollbar is visible.
+`ScrollView::set_overlay_renderer` and, for the rows of a list, the second
+argument of `List::set_row_renderer`. With older SDKs, leave the edges
+clear when no scrollbar is visible, and the edges of rows as well.
 
 Progress rings request at least 32 DIPs. To use a smaller ring, call
 `set_label_measure({})` on the control after applying the theme.

@@ -22,6 +22,35 @@ struct Row {
     Transition marker;
 };
 
+// Keeps the drawing of a row to the part that an opening dropdown shows.
+class RowClip final {
+public:
+    RowClip(ScopedSurfaceDraw& draw, const controls::List& list, const Reveal* reveal, std::size_t i, layout::Size size) {
+        if (!reveal || (reveal->top <= 0 && reveal->bottom <= 0)) { return; }
+        const float y = static_cast<float>(list.row_bounds(i).y - list.scroll_offset());
+        const float top = std::max(0.f, reveal->top - y);
+        const float bottom = std::min(size.height, list.bounds().height - reveal->bottom - y);
+        hidden_ = top >= bottom;
+        if (hidden_) { return; }
+        dc_ = draw.context().get();
+        dc_->PushAxisAlignedClip({0, top, size.width, bottom}, D2D1_ANTIALIAS_MODE_ALIASED);
+    }
+    ~RowClip() { if (dc_) { dc_->PopAxisAlignedClip(); } }
+    RowClip(const RowClip&) = delete;
+    RowClip& operator=(const RowClip&) = delete;
+    [[nodiscard]] bool hidden() const { return hidden_; }
+
+private:
+    ID2D1DeviceContext* dc_{};
+    bool hidden_{};
+};
+
+// The highlight and the focus ring of a row.
+Rect row_box(layout::Size size, bool framedDropdown) {
+    const float inset = framedDropdown ? DropdownMetrics::inset : RowMetrics::inset;
+    return {inset, RowMetrics::gap, size.width - 2 * inset, size.height - 2 * RowMetrics::gap};
+}
+
 void chevron(Paint p, float x, float y, bool expanded, Brush ink) {
     auto* dc = p.draw.context().get();
     if (expanded) {
@@ -46,8 +75,8 @@ bool checks(const controls::Items& items, bool menu) {
 
 // The list owns this callback. Look up optional metadata in its current model after set_items.
 // Bound the layout cache independently of the number of items in the model.
-controls::List::RowRenderer rows(const controls::List& list, const Theme& theme, bool framedDropdown,
-                                 std::function<void(layout::Rect)> repaint, std::shared_ptr<Reveal> reveal) {
+RowPainters rows(const controls::List& list, const Theme& theme, bool framedDropdown,
+                 std::function<void(layout::Rect)> repaint, std::shared_ptr<Reveal> reveal) {
     // Suggestion lists and older popup controllers can reopen with identical
     // labels and no opening notification. Never carry a marker across queries.
     const bool animate = theme.animations() && (framedDropdown || repaint);
@@ -61,27 +90,25 @@ controls::List::RowRenderer rows(const controls::List& list, const Theme& theme,
             }
         };
     }
-    return [&list, framedDropdown, dark = theme.dark(), contrast = theme.high_contrast(), cache = std::array<Row, 32>{},
-            motion = Motion{animate}, repaint = std::move(repaint), reveal = std::move(reveal), column = std::optional<bool>{}]
+    auto focus = [&list, framedDropdown, dark = theme.dark(), contrast = theme.high_contrast(), reveal]
+        (ScopedSurfaceDraw& draw, std::size_t i, std::wstring_view, layout::Size size, State s, const StyleTokens& t) {
+        if (!s.focusVisible) { return; }
+        const RowClip clip{draw, list, reveal.get(), i, size};
+        if (!clip.hidden()) { Paint{draw, t, s, dark, contrast}.focus(row_box(size, framedDropdown)); }
+    };
+    auto row = [&list, framedDropdown, dark = theme.dark(), contrast = theme.high_contrast(), cache = std::array<Row, 32>{},
+                motion = Motion{animate}, repaint = std::move(repaint), reveal = std::move(reveal), column = std::optional<bool>{}]
         (ScopedSurfaceDraw& draw, std::size_t i, std::wstring_view text, layout::Size size, State s, const StyleTokens& t) mutable {
         if (reveal && reveal->resetMarkers) {
             for (auto& cached : cache) { cached.index.reset(); }
             reveal->resetMarkers = false;
         }
-        const bool clip = reveal && (reveal->top > 0 || reveal->bottom > 0);
-        if (clip) {
-            const float y = static_cast<float>(list.row_bounds(i).y - list.scroll_offset());
-            const float top = std::max(0.f, reveal->top - y);
-            const float bottom = std::min(size.height, list.bounds().height - reveal->bottom - y);
-            if (top >= bottom) { return; }
-            draw.context()->PushAxisAlignedClip({0, top, size.width, bottom}, D2D1_ANTIALIAS_MODE_ALIASED);
-        }
-        const auto restore = wil::scope_exit([&] { if (clip) { draw.context()->PopAxisAlignedClip(); } });
+        const RowClip clip{draw, list, reveal.get(), i, size};
+        if (clip.hidden()) { return; }
         const Paint p{draw, t, s, dark, contrast};
         auto& row = cache[i % cache.size()];
         const bool menu = list.role() == controls::ListRole::menu;
-        const float inset = framedDropdown ? DropdownMetrics::inset : RowMetrics::inset;
-        const Rect r{inset, RowMetrics::gap, size.width - 2 * inset, size.height - 2 * RowMetrics::gap};
+        const Rect r = row_box(size, framedDropdown);
         const float y = size.height / 2;
         const bool highlight = !s.disabled && (s.hovered || s.pressed || s.selected);
         if (highlight) {
@@ -98,9 +125,9 @@ controls::List::RowRenderer rows(const controls::List& list, const Theme& theme,
             const float target = s.selected ? std::clamp(r.height - 4, 0.f, s.pressed ? 10.f : 16.f) : 0;
             const float h = row.marker.to(frame, target);
             if (frame.moving) {
-                motion.request([&list, repaint, inset] {
+                motion.request([&list, repaint, edge = r.x + 4] {
                     const auto place = list.bounds();
-                    repaint({0, 0, std::min(place.width, inset + 4), place.height});
+                    repaint({0, 0, std::min(place.width, edge), place.height});
                 });
             }
             const float x = r.x + (framedDropdown ? 1 : 0);
@@ -146,8 +173,8 @@ controls::List::RowRenderer rows(const controls::List& list, const Theme& theme,
             }
         }
         row.label.paint(draw, text, t.fontSize, {left, 0, right - left, textHeight}, ink);
-        p.focus(r);
     };
+    return {std::move(row), std::move(focus)};
 }
 }
 
@@ -224,7 +251,7 @@ void Theme::apply(controls::ScrollView& view) const {
 
 void Theme::apply(controls::List& list) const {
     apply(static_cast<controls::ScrollView&>(list));
-    list.set_row_renderer(detail::rows(list, *this, false, [&list](layout::Rect part) { list.invalidate(part); }));
+    detail::set_rows(list, detail::rows(list, *this, false, [&list](layout::Rect part) { list.invalidate(part); }));
     list.set_separator_renderer([dark = dark_, contrast = contrast_]
         (ScopedSurfaceDraw& draw, std::size_t, layout::Size size, const controls::StyleTokens& t) {
         const detail::Paint p{draw, t, {}, dark, contrast};
