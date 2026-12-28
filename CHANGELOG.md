@@ -1,9 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.1.4 - 2026-12-28
 
 - Widen a `ContextMenu` and raise its rows as far as the text needs, also at a larger text size.
   This needs a Composia with `ContextMenu::set_measure`.
+- Use Composia `4d83895` for CMake and vcpkg. If you provide your own SDK, update it to that revision,
+  then rebuild the theme and your app. Composia's changelog has what changed for the keys of open
+  dropdowns, lists and text fields, and for a slider at the end of a drag.
 
 ## 0.1.3 - 2026-12-28
 
