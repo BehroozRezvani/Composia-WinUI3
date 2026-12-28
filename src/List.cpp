@@ -62,6 +62,14 @@ void chevron(Paint p, float x, float y, bool expanded, Brush ink) {
     }
 }
 
+// The part of a row that its shortcut can take.
+constexpr float shortcutShare = .45f;
+
+// What the levels and the chevrons of a tree take before the text.
+float indent(const controls::Items& items, std::size_t i) {
+    return (items.level ? 16 * static_cast<float>(items.level(i)) : 0) + (items.level || items.expanded ? 20 : 0);
+}
+
 // Whether the rows make room for a check mark. A menu does so only while it shows one. Otherwise its labels
 // would stand further from the edge than its shortcuts.
 bool checks(const controls::Items& items, bool menu) {
@@ -71,6 +79,27 @@ bool checks(const controls::Items& items, bool menu) {
     }
     return false;
 }
+}
+
+layout::Size measure_menu(const controls::List& list, float fontSize) {
+    const auto& items = list.items();
+    Label label;
+    float text{};
+    for (std::size_t i = 0; i < items.count; ++i) {
+        if (items.separator && items.separator(i)) { continue; }
+        float width = label.measure(items.label(i), fontSize).width;
+        if (items.accelerator) {
+            if (const auto key = items.accelerator(i); !key.empty()) {
+                // WinUI leaves 24 DIPs between them.
+                const float shortcut = label.measure(key, fontSize).width;
+                width = std::max(width + 24 + shortcut, std::ceil(shortcut / shortcutShare));
+            }
+        }
+        text = std::max(text, width + indent(items, i));
+    }
+    const float line = std::ceil(fontSize * 20 / 14);
+    return {text + 2 * RowMetrics::margin + (checks(items, true) ? RowMetrics::checks : 0),
+            fontSize > 14 ? line + 12 : line}; // As for a menu button. The app sets the usual height.
 }
 
 // The list owns this callback. Look up optional metadata in its current model after set_items.
@@ -139,14 +168,11 @@ RowPainters rows(const controls::List& list, const Theme& theme, bool framedDrop
         }
         const auto ink = p.text(contrast && highlight);
         const auto& items = list.items();
-        const float margin = framedDropdown ? DropdownMetrics::label : 16;
+        const float margin = framedDropdown ? DropdownMetrics::label : RowMetrics::margin;
         float left = margin;
-        if (items.level || items.expanded) {
-            if (items.level) { left += 16 * static_cast<float>(items.level(i)); }
-            if (items.expanded) {
-                if (auto open = items.expanded(i)) { chevron(p, left + 4, y, *open, ink); }
-            }
-            left += 20;
+        left += indent(items, i);
+        if (items.expanded) {
+            if (auto open = items.expanded(i)) { chevron(p, left - 16, y, *open, ink); }
         }
         const bool marks = checks(items, menu);
         // Only the row that was chosen is painted again. The others have to make or give up room as well.
@@ -158,7 +184,7 @@ RowPainters rows(const controls::List& list, const Theme& theme, bool framedDrop
                 draw.context()->DrawLine({left, y}, {left + 4, y + 4}, ink, 1.5f);
                 draw.context()->DrawLine({left + 3, y + 4}, {left + 11, y - 4}, ink, 1.5f);
             }
-            left += 24;
+            left += RowMetrics::checks;
         }
         float right = size.width - margin;
         // The dropdown's text baseline sits one DIP above the centered line box.
@@ -166,10 +192,10 @@ RowPainters rows(const controls::List& list, const Theme& theme, bool framedDrop
         if (items.accelerator) {
             const auto key = items.accelerator(i);
             if (!key.empty()) {
-                const float width = std::max(0.f, (right - left) * .45f);
+                const float width = std::max(0.f, (right - left) * shortcutShare);
                 row.shortcut.paint(draw, key, t.fontSize, {right - width, 0, width, textHeight},
                                    contrast || s.disabled ? ink : p.neutral(dark ? .79f : .61f), DWRITE_TEXT_ALIGNMENT_TRAILING);
-                right -= std::min(width, std::ceil(row.shortcut.width())) + 8;
+                right -= std::min(width, std::ceil(row.shortcut.width())) + RowMetrics::shortcutGap;
             }
         }
         row.label.paint(draw, text, t.fontSize, {left, 0, right - left, textHeight}, ink);

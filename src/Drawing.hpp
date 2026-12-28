@@ -16,6 +16,8 @@ class Label {
 public:
     [[nodiscard]] bool matches(std::wstring_view text) const noexcept { return text_ == text; }
     [[nodiscard]] float width() const { return layout_ ? layout_->metrics().width : 0; }
+    // The size of the text on one line, without a limit.
+    [[nodiscard]] layout::Size measure(std::wstring_view, float fontSize, DWRITE_TEXT_ALIGNMENT = DWRITE_TEXT_ALIGNMENT_LEADING);
     // A pressable shares one shaped label between measurement and painting.
     static std::shared_ptr<Label> attach(controls::Control&, float fontSize, float inset,
                                          DWRITE_TEXT_ALIGNMENT = DWRITE_TEXT_ALIGNMENT_LEADING);

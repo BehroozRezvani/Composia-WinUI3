@@ -354,8 +354,15 @@ void Theme::apply(controls::Picker& picker) const {
 }
 
 void Theme::apply(controls::ContextMenu& menu) const {
-    menu.set_tokens(popup_tokens(*this));
+    const auto palette = popup_tokens(*this);
+    menu.set_tokens(palette);
     set_rows(menu, rows(menu.list(), *this));
+    // Older 0.4 SDKs keep the size that the app gives.
+    [](auto& target, float fontSize) {
+        if constexpr (requires { target.set_measure({}); }) {
+            target.set_measure([fontSize](const controls::List& list) { return measure_menu(list, fontSize); });
+        }
+    }(menu, palette.fontSize);
     pad_popup(menu);
 }
 

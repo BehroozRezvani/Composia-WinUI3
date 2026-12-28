@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Widen a `ContextMenu` and raise its rows as far as the text needs, also at a larger text size.
+  This needs a Composia with `ContextMenu::set_measure`.
+
 ## 0.1.3 - 2026-12-28
 
 - Keep the focus ring of the current row above opaque content in the row. This needs a Composia

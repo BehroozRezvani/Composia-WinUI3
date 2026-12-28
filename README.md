@@ -106,6 +106,9 @@ For a primary action, use `theme.apply(*save, look::ButtonStyle::accent)`.
 
 Set any preferred text box size after applying the theme. Give large menus
 enough room for scaled text by increasing the maximum popup height.
+A `ContextMenu` widens and heightens its rows for the text itself, from
+the width and the row height that you give it. Leave room there for
+elements that you put into the rows.
 
 For focus cues above opaque content, use a Composia SDK with
 `ScrollView::set_overlay_renderer` and, for the rows of a list, the second

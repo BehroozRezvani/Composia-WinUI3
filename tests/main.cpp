@@ -1,4 +1,5 @@
 #include <composia/WinUI3.hpp>
+#include "../src/Drawing.hpp"
 #include "../src/Motion.hpp"
 #include "../src/Rows.hpp"
 #include <composia/Application.hpp>
@@ -448,6 +449,33 @@ void rows(Application& app) {
             pixel(app, popup, 184, 4, 96, 10, 24) == pixel(app, popup, 5, 16) && pixel(app, popup, 170, 4, 96, 14, 24) > 0x808080,
             "A menu without a check mark kept its column empty");
 
+    // The measured size shows all of a label and its shortcut. An ellipsis in place of the last letter has nothing at its height.
+    for (const float font : {14.f, 21.f}) {
+        entry.level = {};
+        for (const auto& [checked, shortcut] : {std::pair{false, false}, {false, true}, {true, true}}) {
+            entry.checked = [checked](std::size_t) { return std::optional{checked}; };
+            entry.accelerator = {};
+            if (shortcut) { entry.accelerator = [](std::size_t) { return L"Ctrl+Shift+Alt+h"; }; }
+            auto fitting = std::make_shared<ui::List>(L"Commands", entry, 40, 40, ui::ListRole::menu);
+            Theme{Appearance{.dark = true, .textScale = font / 14}}.apply(*fitting);
+            const auto width = winui3::detail::measure_menu(*fitting, font).width;
+            const auto label = winui3::detail::Label{}.measure(L"Copy as path", font).width;
+            const auto ink = [&](float viewport, float x) {
+                ElementTree tree(fitting);
+                tree.set_viewport({viewport, 40});
+                return pixel(app, tree, x, 20 - .32f * font, 96, static_cast<UINT>(.7f * font), 3) > 0x606060;
+            };
+            const float end = 16 + (checked ? 24 : 0) + label - .7f * font;
+            require(ink(width, end) && ink(width, width - 16 - .7f * font), "A menu of the measured size cut its text");
+            if (!shortcut) { require(!ink(width - 8, end), "The test does not see a cut label"); }
+            entry.level = [](std::size_t) { return std::size_t{2}; };
+            fitting->set_items(entry);
+            require(winui3::detail::measure_menu(*fitting, font).width >= width + (shortcut ? 0 : 52), "The levels of a menu have no room");
+            require(ink(winui3::detail::measure_menu(*fitting, font).width, end + 52), "The levels of a menu cut its text");
+            entry.level = {};
+        }
+    }
+
     // Checking one row of a menu that stays open moves the labels of all, whether the menu is on its own or in a popup.
     auto options = ui::Items::strings({L"Wrap", L"", L"Wrap"});
     bool wrapped = false;
@@ -727,6 +755,22 @@ void detached_menus(Application& app, const std::shared_ptr<Menu>& menu) {
         require(commands.show(window, {10, 10}), "The context menu did not open");
         check(*commands.popup_window(), commands.list());
         commands.close();
+        if constexpr ([](auto& target) { return requires { target.set_measure({}); }; }(commands)) {
+            // Large text makes a menu wider and its rows higher.
+            const auto size = [&] {
+                require(commands.show(window, {10, 10}), "The context menu did not open again");
+                const auto row = commands.list().row_bounds(0);
+                commands.close();
+                return layout::Size{row.width, row.height};
+            };
+            const auto usual = size();
+            commands.set_items(ui::Items::strings({L"Show in the folder that contains it", L"Copy"}));
+            const auto wide = size();
+            Theme{Appearance{.dark = true, .animations = false, .textScale = 2}}.apply(commands);
+            const auto large = size();
+            require(usual.width == 200 && usual.height == 34 && wide.width > 210 && wide.height == 34 &&
+                    large.width > 1.7f * wide.width && large.height == 52, "A menu did not follow its text");
+        }
         std::optional<ui::AutoSuggest::Reply> answer;
         ui::AutoSuggest suggestions(window, editor, [&](std::wstring, ui::AutoSuggest::Reply reply) { answer = std::move(reply); });
         theme.apply(suggestions);

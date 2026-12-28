@@ -21,6 +21,8 @@ struct DropdownMetrics {
 struct RowMetrics {
     static constexpr float inset = 4, gap = 2;
     static constexpr float popupPadding = inset - gap;
+    static constexpr float margin = 16, checks = 24; // Beside the text, and what a check mark takes before it
+    static constexpr float shortcutGap = 8;          // At the least
 };
 bool auto_hide_scrollbars() noexcept;
 
@@ -32,6 +34,8 @@ struct Reveal {
 struct RowPainters {
     controls::List::RowRenderer row, focus;
 };
+// The size of a menu row that shows each label and shortcut in full. Items::content is up to the app.
+layout::Size measure_menu(const controls::List&, float fontSize);
 // Repaint damages a part of the list, in its own DIPs. Without one, that goes through the parent of the list.
 RowPainters rows(const controls::List&, const Theme&, bool framedDropdown = false,
                  std::function<void(layout::Rect)> repaint = {}, std::shared_ptr<Reveal> = {});
