@@ -66,12 +66,20 @@ endif()
 
 if(COMPOSIA_WINUI3_INSTALL)
     include(CMakePackageConfigHelpers)
+    include(cmake/SdkHeaders.cmake)
+    _winui3_sdk_headers(_winui3_headers)
+    if(NOT _winui3_headers)
+        message(FATAL_ERROR "Cannot locate Composia headers for the installed package.")
+    endif()
+    configure_file(cmake/ComposiaWinUI3Config.cmake.in ComposiaWinUI3Config.cmake @ONLY)
+
     set(package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/ComposiaWinUI3")
     install(TARGETS ComposiaWinUI3 EXPORT ComposiaWinUI3Targets)
     install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
     install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/ComposiaWinUI3)
     install(EXPORT ComposiaWinUI3Targets NAMESPACE Composia:: DESTINATION ${package_dir})
     write_basic_package_version_file(ComposiaWinUI3ConfigVersion.cmake COMPATIBILITY SameMinorVersion)
-    install(FILES cmake/ComposiaWinUI3Config.cmake
+    install(FILES cmake/SdkHeaders.cmake
+        "${CMAKE_CURRENT_BINARY_DIR}/ComposiaWinUI3Config.cmake"
         "${CMAKE_CURRENT_BINARY_DIR}/ComposiaWinUI3ConfigVersion.cmake" DESTINATION ${package_dir})
 endif()
