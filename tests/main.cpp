@@ -1092,6 +1092,44 @@ void disabled_rich_text(Application& app) {
     }(TextBox::Options{.name = L"Preview"});
 }
 
+void dropdown_width(Application&) {
+    []<class Field>(std::shared_ptr<Field> field) {
+        if constexpr (requires { field->set_label_measure({}); }) {
+            auto stack = std::make_shared<Element>(ElementLayout{.kind = ElementLayout::Kind::stack,
+                                                                 .crossAlign = layout::Align::start});
+            stack->add(field);
+            ElementTree tree(stack);
+            tree.set_viewport({800, 100});
+            field->set_preferred_size({});
+            const auto width = [&] {
+                tree.update_layout();
+                return field->bounds().width;
+            };
+            Theme{Appearance{}}.apply(*field);
+            require(width() == 64, "An empty dropdown lost its minimum width");
+            field->set_name(L"Choose the document typography");
+            const auto placeholder = width();
+            require(placeholder > 200, "The dropdown clipped its placeholder");
+            field->set_selected(0);
+            require(width() == 64, "The hidden name widened the selected field");
+            field->set_selected(1);
+            const auto selected = width();
+            require(selected > 120 && selected < placeholder, "The dropdown ignored its new selection");
+            field->set_selected({});
+            require(width() == placeholder, "Clearing the selection did not restore the placeholder");
+            Theme{Appearance{.textScale = 2.25f}}.apply(*field);
+            const auto scaled = width();
+            require(scaled > placeholder, "The placeholder ignored the Windows text size");
+            field->set_selected(1);
+            require(width() > selected && width() < scaled, "The selection did not scale with the text");
+            field->set_items(ui::Items::strings({L"New"}));
+            require(width() == scaled, "Replacing the items left a stale dropdown width");
+            tree.set_viewport({100, 100});
+            require(width() == 100, "The dropdown exceeded its available width");
+        }
+    }(std::make_shared<ui::Dropdown>(L"", ui::Items::strings({L"I", L"Page orientation"})));
+}
+
 void picker_scale(Application&) {
     []<class Field>(std::shared_ptr<Field> picker) {
         if constexpr (requires { typename Field::PopupPresentation; }) {
@@ -1100,6 +1138,7 @@ void picker_scale(Application&) {
             ElementTree tree(std::make_shared<ui::PopupHost>(stack));
             tree.set_viewport({450, 400});
             picker->set_preferred_size({120, 32});
+            picker->set_selected(0);
             for (float scale : {2.f, 2.25f, 1.f}) {
                 Theme{Appearance{.animations = false, .textScale = scale}}.apply(*picker);
                 tree.update_layout();
@@ -1245,6 +1284,7 @@ int main(int argc, char** argv) try {
     choice_inset(app);
     progress_size(app);
     disabled_rich_text(app);
+    dropdown_width(app);
     picker_scale(app);
     keyboard_focus(app);
     child_window(app);

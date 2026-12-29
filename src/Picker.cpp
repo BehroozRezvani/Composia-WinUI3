@@ -12,6 +12,13 @@ namespace composia::winui3 {
 namespace {
 using namespace detail;
 
+constexpr float triggerInset = 44; // Text padding and the chevron.
+
+// A dropdown shows its name as a placeholder only while it has no selection.
+std::wstring_view trigger_text(const controls::Picker& picker, bool menu) {
+    return menu || !picker.selected() ? picker.name() : picker.selected_text();
+}
+
 StyleTokens popup_tokens(const Theme& theme) {
     auto t = theme.tokens();
     if (!theme.high_contrast()) {
@@ -312,14 +319,21 @@ void Theme::apply(controls::Picker& picker) const {
     const bool menu = picker.popup().role() == controls::ListRole::menu;
     const auto palette = popup_tokens(*this);
     picker.set_tokens(palette);
-    auto label = menu ? Label::attach(picker, palette.fontSize, 44) : std::make_shared<Label>();
+    auto label = menu ? Label::attach(picker, palette.fontSize, triggerInset) : std::make_shared<Label>();
     if (!menu) {
-        // The accessible name can be much longer than the displayed selection.
-        [](auto& field, float height) {
+        [](auto& field, const auto& label, float fontSize) {
             if constexpr (requires { field.set_label_measure({}); }) {
-                field.set_label_measure([height](std::wstring_view) { return layout::Size{0, height}; });
+                // Selection changes repaint the field. Remeasure it too, for the lifetime of this look.
+                auto changed = std::make_shared<Connection>(field.on_selection([&field](auto) {
+                    field.invalidate_measure();
+                }));
+                field.set_label_measure([&field, label, changed, fontSize](std::wstring_view) {
+                    const auto text = trigger_text(field, false);
+                    const float width = text.empty() ? 0.f : label->measure(text, fontSize).width;
+                    return layout::Size{std::max(64.f, width + triggerInset), std::ceil(fontSize * 20 / 14) + 12};
+                });
             }
-        }(picker, std::ceil(palette.fontSize * 20 / 14) + 12);
+        }(picker, label, palette.fontSize);
     }
     picker.set_renderer([&picker, menu, dark = dark_, contrast = contrast_, label,
                          motion = Motion{animations_ && !menu}, hover = Transition{}, press = Transition{}]
@@ -330,8 +344,7 @@ void Theme::apply(controls::Picker& picker) const {
         const Paint p{draw, t, s, dark, contrast};
         p.button(r, ButtonStyle::standard);
         auto ink = contrast && !s.disabled && (s.hovered || s.pressed) ? p.accent() : p.text();
-        const auto text = menu || !trigger.selected() ? c.name() : trigger.selected_text();
-        label->paint(draw, text, t.fontSize, {12, 0, r.width - 44, r.height - 1}, ink);
+        label->paint(draw, trigger_text(trigger, menu), t.fontSize, {12, 0, r.width - triggerInset, r.height - 1}, ink);
         auto animation = motion.frame();
         if (!s.hovered || s.disabled) { hover = Transition{0}; }
         const float entering = s.hovered && !s.disabled ? hover.to(animation, 1, normal) : 0;

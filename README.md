@@ -104,6 +104,11 @@ Use `theme.apply_tree(*panel)` for a subtree. Style controls added later,
 context menus and suggestion controllers directly with `theme.apply`.
 For a primary action, use `theme.apply(*save, look::ButtonStyle::accent)`.
 
+Dropdowns measure the selected text or, when empty, the placeholder. Call
+`set_preferred_size({})` to use the measured width with a minimum of 64 DIPs.
+The popup shares the field's width. Set a wider preferred size if other
+items need more room.
+
 Set any preferred text box size after applying the theme. Give large menus
 enough room for scaled text by increasing the maximum popup height.
 A `ContextMenu` widens and heightens its rows for the text itself, from
