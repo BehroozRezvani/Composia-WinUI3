@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(ComposiaWinUI3 VERSION 0.1.4 LANGUAGES CXX)
+project(ComposiaWinUI3 VERSION 0.1.5 LANGUAGES CXX)
 
 option(COMPOSIA_WINUI3_GALLERY "Build the interactive control gallery" ${PROJECT_IS_TOP_LEVEL})
 option(COMPOSIA_WINUI3_TESTS "Build renderer tests" ${PROJECT_IS_TOP_LEVEL})

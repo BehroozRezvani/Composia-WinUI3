@@ -13,7 +13,7 @@ include(FetchContent)
 
 FetchContent_Declare(ComposiaWinUI3
     GIT_REPOSITORY https://github.com/BehroozRezvani/Composia-WinUI3.git
-    GIT_TAG v0.1.4)
+    GIT_TAG v0.1.5)
 FetchContent_MakeAvailable(ComposiaWinUI3)
 
 target_link_libraries(my_app PRIVATE Composia::WinUI3)
@@ -45,7 +45,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 include(FetchContent)
 FetchContent_Declare(ComposiaWinUI3
     GIT_REPOSITORY https://github.com/BehroozRezvani/Composia-WinUI3.git
-    GIT_TAG v0.1.4)
+    GIT_TAG v0.1.5)
 FetchContent_MakeAvailable(ComposiaWinUI3)
 
 add_executable(my_app WIN32 main.cpp ${COMPOSIA_MANIFEST})

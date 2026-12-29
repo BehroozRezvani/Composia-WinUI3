@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.5 - 2026-12-29
+
+- Size dropdowns to the visible selection or placeholder, with a minimum width
+  of 64 DIPs. Clearing the selection or replacing the items updates the width.
+- Detect mismatched Composia headers when loading the installed CMake package.
+- Use Composia `93e7dd8` for CMake and vcpkg. If you supply your own SDK,
+  rebuild the theme and your app with the same revision.
+
 ## 0.1.4 - 2026-12-28
 
 - Widen a `ContextMenu` and raise its rows as far as the text needs, also at a larger text size.
